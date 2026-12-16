@@ -1,0 +1,197 @@
+export const STAT_KEYS = ['str', 'dex', 'agi', 'mag', 'vit', 'per'];
+
+export const STAT_META = {
+  str: {
+    key: 'str',
+    name: '힘',
+    short: '힘',
+    icon: '💪',
+    color: '#ef4444',
+    desc: '물리 공격력을 높입니다.'
+  },
+  dex: {
+    key: 'dex',
+    name: '손놀림',
+    short: '손놀림',
+    icon: '🎯',
+    color: '#f59e0b',
+    desc: '공격 속도와 명중력, 치명타를 높입니다.'
+  },
+  agi: {
+    key: 'agi',
+    name: '민첩성',
+    short: '민첩',
+    icon: '💨',
+    color: '#22c55e',
+    desc: '이동 속도와 회피력을 높입니다.'
+  },
+  mag: {
+    key: 'mag',
+    name: '마력',
+    short: '마력',
+    icon: '🔮',
+    color: '#a855f7',
+    desc: '마법 공격력과 최대 MP를 높입니다.'
+  },
+  vit: {
+    key: 'vit',
+    name: '강인함',
+    short: '강인',
+    icon: '❤️',
+    color: '#ec4899',
+    desc: '최대 HP와 기본 방어력을 높입니다.'
+  },
+  per: {
+    key: 'per',
+    name: '주의력',
+    short: '주의',
+    icon: '👁️',
+    color: '#38bdf8',
+    desc: '시야 반경(안개 해제), 명중력, 회피력, 은신 포착 능력을 높입니다.'
+  }
+};
+
+export function createBaseStats() {
+  return {
+    str: 5,
+    dex: 5,
+    agi: 5,
+    mag: 5,
+    vit: 5,
+    per: 5
+  };
+}
+
+export function getStageExpForNextLevel(level) {
+  return Math.floor(35 + (level - 1) * 22 + Math.pow(level - 1, 1.45) * 9);
+}
+
+export function getAccountExpForNextLevel(accLevel) {
+  return Math.floor(100 + (accLevel - 1) * 55 + Math.pow(accLevel - 1, 1.35) * 20);
+}
+
+/**
+ * Computes total effective 6 stats + all derived combat/exploration stats
+ * from base stats, equipment, stage level, and permanent Soul Power perks.
+ */
+export function computeDerivedStats(player, perkBonus) {
+  const total = { ...player.stats };
+
+  // Add equipment stat bonuses
+  let eqPhys = 0;
+  let eqMag = 0;
+  let eqDef = 0;
+  let eqHp = 0;
+  let eqMp = 0;
+  let weaponType = 'sword';
+
+  const slots = player.equipment || {};
+  for (const slotKey of Object.keys(slots)) {
+    const item = slots[slotKey];
+    if (!item) continue;
+    const enhanceMult = 1 + (item.enhance || 0) * 0.14;
+    if (item.physAtk) eqPhys += Math.round(item.physAtk * enhanceMult);
+    if (item.magAtk) eqMag += Math.round(item.magAtk * enhanceMult);
+    if (item.defense) eqDef += Math.round(item.defense * enhanceMult);
+    if (item.hp) eqHp += Math.round(item.hp * enhanceMult);
+    if (item.mp) eqMp += Math.round(item.mp * enhanceMult);
+    if (item.weaponType) weaponType = item.weaponType;
+    if (item.bonuses) {
+      for (const k of STAT_KEYS) {
+        if (item.bonuses[k]) total[k] += item.bonuses[k];
+      }
+    }
+  }
+
+  // Modest Soul Power Perks: "+1 stat per 10 stage levels"
+  const levelTens = Math.floor(player.level / 10);
+  if (levelTens > 0) {
+    total.str += levelTens * (perkBonus.strPer10 || 0);
+    total.vit += levelTens * (perkBonus.vitPer10 || 0);
+    total.per += levelTens * (perkBonus.perPer10 || 0);
+    total.agi += levelTens * (perkBonus.agiPer10 || 0);
+    total.mag += levelTens * (perkBonus.magPer10 || 0);
+  }
+
+  // Temporary buff adjustments
+  const buffs = player.buffs || {};
+  const bonusPer = buffs.hawkEye > 0 ? 6 : 0;
+  total.per += bonusPer;
+
+  // Derived formulas
+  let physAtk = total.str * 1.0 + eqPhys;
+  let magAtk = total.mag * 1.2 + eqMag;
+
+  // Berserker low-HP bonus
+  if (perkBonus.lowHpPhysPct > 0 && player.maxHp > 0 && player.hp / player.maxHp <= 0.4) {
+    physAtk *= 1 + perkBonus.lowHpPhysPct;
+  }
+  // Swordmaster counter buff after dodge
+  if (buffs.counterAtk > 0 && perkBonus.counterPhysPct > 0) {
+    physAtk *= 1 + perkBonus.counterPhysPct;
+  }
+  // Archmage magic boost
+  magAtk *= 1 + (perkBonus.magAtkPct || 0);
+
+  let atkSpeed = 0.85 + total.dex * 0.03 + (perkBonus.atkSpeedPct || 0);
+  if (buffs.shadowHaste > 0 && perkBonus.dodgeHastePct > 0) {
+    atkSpeed *= 1 + perkBonus.dodgeHastePct;
+  }
+  atkSpeed = Math.min(2.8, atkSpeed);
+
+  const accuracy = 82 + total.dex * 0.95 + total.per * 0.65 + (perkBonus.accuracyFlat || 0);
+
+  let moveSpeed = (96 + total.agi * 3.4) * (1 + (perkBonus.moveSpeedPct || 0));
+  if (buffs.killHaste > 0 && perkBonus.killSpeedPct > 0) {
+    moveSpeed *= 1 + perkBonus.killSpeedPct;
+  }
+  if (buffs.smokeStep > 0) {
+    moveSpeed *= 1.32;
+  }
+  moveSpeed = Math.min(280, moveSpeed);
+
+  let evasion = 3 + total.agi * 0.8 + total.per * 0.45 + (perkBonus.evasionFlat || 0);
+  if (buffs.smokeStep > 0) evasion += 25;
+  evasion = Math.min(58, evasion);
+
+  let maxHp = 50 + total.vit * 10 + (player.level - 1) * 5 + eqHp;
+  maxHp += total.mag * (perkBonus.magToHpRatio || 0);
+  maxHp = Math.round(maxHp * (1 + (perkBonus.maxHpPct || 0)));
+
+  let maxMp = 42 + total.mag * 5.5 + (player.level - 1) * 2 + eqMp;
+  maxMp = Math.round(maxMp * (1 + (perkBonus.maxMpPct || 0)));
+
+  let defense = total.vit * 0.48 + eqDef + (perkBonus.defenseFlat || 0);
+  if (buffs.guardShout > 0) defense += 10 + total.vit * 0.5;
+
+  const visionRadius = (5.8 + total.per * 0.22) * (1 + (perkBonus.visionPct || 0));
+  const stealthDetectRadius = (2.3 + total.per * 0.34) * (1 + (perkBonus.stealthDetectPct || 0));
+
+  let critChance = 5 + total.dex * 0.35 + total.per * 0.25 + (perkBonus.critChanceFlat || 0);
+  if (buffs.hawkEye > 0) critChance += 15;
+  critChance = Math.min(75, critChance);
+
+  const critMult = 1.55 + (perkBonus.critMultBonus || 0);
+  const mpRegen = (2.2 + total.mag * 0.14) * (1 + (perkBonus.mpRegenPct || 0));
+  const hpRegen = 0.45 + total.vit * 0.05;
+
+  return {
+    totalStats: total,
+    weaponType,
+    physAtk: Math.round(physAtk),
+    magAtk: Math.round(magAtk),
+    atkSpeed: Number(atkSpeed.toFixed(2)),
+    accuracy: Math.round(accuracy),
+    moveSpeed: Math.round(moveSpeed),
+    evasion: Number(evasion.toFixed(1)),
+    maxHp,
+    maxMp,
+    defense: Math.round(defense),
+    visionRadius: Number(visionRadius.toFixed(2)),
+    stealthDetectRadius: Number(stealthDetectRadius.toFixed(2)),
+    critChance: Number(critChance.toFixed(1)),
+    critMult: Number(critMult.toFixed(2)),
+    mpRegen,
+    hpRegen
+  };
+}

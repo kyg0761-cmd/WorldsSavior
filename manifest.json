@@ -1,0 +1,19 @@
+{
+  "name": "Worlds Savior",
+  "short_name": "Worlds Savior",
+  "description": "다양한 세계를 구원하는 오픈필드 실시간 액션 로그라이크 RPG",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0d1117",
+  "theme_color": "#131922",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

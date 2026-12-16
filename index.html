@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#131922" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>Worlds Savior</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./assets/icon.svg" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <!-- Landscape Rotate Prompt (Dismissible) -->
+  <div id="rotate-overlay" class="rotate-overlay hidden">
+    <div class="rotate-card">
+      <div class="rotate-icon">📱↻</div>
+      <h2>가로 화면으로 돌려주세요</h2>
+      <p>Worlds Savior는 넓은 시야와 양손 액션 조작을 위해<br />가로 화면에 최적화되어 있습니다.</p>
+      <button id="btn-dismiss-rotate" class="btn btn-secondary">그래도 이 화면으로 보기</button>
+    </div>
+  </div>
+
+  <!-- Main Game Viewport -->
+  <div id="app">
+    <!-- Title / Hub Screen -->
+    <section id="screen-hub" class="screen screen-hub">
+      <div class="hub-bg-stars"></div>
+      <div class="hub-container">
+        <header class="hub-header">
+          <div class="hub-title-block">
+            <div class="hub-badge">OPEN-FIELD ACTION ROGUELIKE RPG</div>
+            <h1 class="hub-title">WORLDS SAVIOR</h1>
+            <p class="hub-subtitle">무너지는 세계들을 구원하고 영혼의 힘을 쌓아가세요</p>
+          </div>
+          <div class="account-card">
+            <div class="account-row">
+              <span class="label">구원자 레벨</span>
+              <span id="hub-acc-level" class="value gold">Lv. 1</span>
+            </div>
+            <div class="exp-bar-wrap small">
+              <div id="hub-acc-exp-fill" class="exp-bar-fill soul"></div>
+              <span id="hub-acc-exp-text" class="bar-text">0 / 100 EXP</span>
+            </div>
+            <div class="account-row">
+              <span class="label">보유 영혼력</span>
+              <span id="hub-soul-points" class="value cyan">✦ 0</span>
+            </div>
+            <div class="account-actions">
+              <button id="btn-open-perks" class="btn btn-soul">✦ 영혼력 퍽트리</button>
+              <button id="btn-open-save-modal" class="btn btn-ghost">⚙ 데이터</button>
+            </div>
+          </div>
+        </header>
+
+        <div id="resume-banner" class="resume-banner hidden">
+          <div class="resume-info">
+            <strong id="resume-title">진행 중인 세계가 있습니다</strong>
+            <span id="resume-detail">스테이지 1 · Lv. 1</span>
+          </div>
+          <div class="resume-actions">
+            <button id="btn-resume-run" class="btn btn-primary">▶ 이어서 하기</button>
+            <button id="btn-abandon-run" class="btn btn-danger-outline">포기</button>
+          </div>
+        </div>
+
+        <main class="stage-grid" id="stage-list"></main>
+
+        <footer class="hub-footer">
+          <span>조작: [모바일] 왼손 이동 · 오른손 공격/스킬/물약 &nbsp;|&nbsp; [PC] WASD 이동 · Space/J/클릭 공격 · 1~4 스킬 · Q 물약 · E 상호작용 · C 캐릭터</span>
+        </footer>
+      </div>
+    </section>
+
+    <!-- Active Gameplay Screen -->
+    <section id="screen-game" class="screen screen-game hidden">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Top HUD -->
+      <div class="hud-top">
+        <!-- Player Status Panel -->
+        <div class="hud-player-panel">
+          <div class="hud-level-badge">
+            <span class="lvl-label">LV</span>
+            <span id="hud-level">1</span>
+          </div>
+          <div class="hud-bars">
+            <div class="bar-wrap hp">
+              <div id="hud-hp-fill" class="bar-fill hp-fill"></div>
+              <span id="hud-hp-text" class="bar-text">100 / 100</span>
+            </div>
+            <div class="bar-wrap mp">
+              <div id="hud-mp-fill" class="bar-fill mp-fill"></div>
+              <span id="hud-mp-text" class="bar-text">50 / 50</span>
+            </div>
+            <div class="bar-wrap xp">
+              <div id="hud-xp-fill" class="bar-fill xp-fill"></div>
+              <span id="hud-xp-text" class="bar-text">0 / 40</span>
+            </div>
+          </div>
+          <div class="hud-currency">
+            <span id="hud-gold" class="gold-text">🪙 0</span>
+            <span id="hud-stat-alert" class="alert-pill hidden">스텟 +0</span>
+          </div>
+        </div>
+
+        <!-- Zone & Boss Bar -->
+        <div class="hud-center">
+          <div id="hud-zone-banner" class="zone-banner">
+            <span id="hud-stage-name">스테이지 1</span>
+            <span class="sep">·</span>
+            <span id="hud-zone-name">인간 왕국 성채</span>
+            <span id="hud-danger-tag" class="danger-tag safe">안전</span>
+          </div>
+          <div id="war-status-bar" class="war-status-bar hidden"></div>
+          <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
+            <div id="boss-name" class="boss-name">고블린 킹</div>
+            <div class="boss-hp-outer">
+              <div id="boss-hp-fill" class="boss-hp-fill"></div>
+              <span id="boss-hp-text" class="bar-text">1000 / 1000</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Minimap & Menu Buttons -->
+        <div class="hud-top-right">
+          <div class="hud-quick-btns">
+            <button id="btn-hud-char" class="icon-btn" title="캐릭터/스텟/장비 (C)">
+              👤<span id="char-dot" class="notif-dot hidden"></span>
+            </button>
+            <button id="btn-hud-audio" class="icon-btn" title="사운드 켜기/끄기">🔊</button>
+            <button id="btn-hud-pause" class="icon-btn" title="메뉴/일시정지 (ESC)">⏸</button>
+          </div>
+          <div class="minimap-box" id="minimap-box" title="미니맵 (클릭 시 확대)">
+            <canvas id="minimap-canvas" width="160" height="128"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interact Context Prompt -->
+      <div id="interact-prompt" class="interact-prompt hidden">
+        <button id="btn-interact" class="btn-interact">⚡ [E] 상호작용</button>
+      </div>
+
+      <!-- Toast Notifications -->
+      <div id="toast-container" class="toast-container"></div>
+
+      <!-- Touch Controls Overlay (Landscape Action Layout) -->
+      <div id="touch-controls" class="touch-controls">
+        <!-- Left Virtual Joystick -->
+        <div id="joystick-zone" class="joystick-zone">
+          <div id="joystick-base" class="joystick-base">
+            <div id="joystick-knob" class="joystick-knob"></div>
+          </div>
+        </div>
+
+        <!-- Right Action Cluster -->
+        <div class="action-cluster">
+          <div class="skill-arc">
+            <button class="skill-btn" data-skill-slot="0" id="btn-skill-0">
+              <span class="sk-icon">⚔</span>
+              <span class="sk-name">스킬1</span>
+              <span class="sk-key">1</span>
+              <div class="cd-mask"></div>
+            </button>
+            <button class="skill-btn" data-skill-slot="1" id="btn-skill-1">
+              <span class="sk-icon">·</span>
+              <span class="sk-name">비어있음</span>
+              <span class="sk-key">2</span>
+              <div class="cd-mask"></div>
+            </button>
+            <button class="skill-btn" data-skill-slot="2" id="btn-skill-2">
+              <span class="sk-icon">·</span>
+              <span class="sk-name">비어있음</span>
+              <span class="sk-key">3</span>
+              <div class="cd-mask"></div>
+            </button>
+            <button class="skill-btn" data-skill-slot="3" id="btn-skill-3">
+              <span class="sk-icon">·</span>
+              <span class="sk-name">비어있음</span>
+              <span class="sk-key">4</span>
+              <div class="cd-mask"></div>
+            </button>
+          </div>
+          <div class="primary-actions">
+            <button id="btn-potion" class="action-btn potion-btn">
+              <span class="act-icon">🧪</span>
+              <span id="hud-potion-count" class="act-count">3</span>
+              <span class="sk-key">Q</span>
+            </button>
+            <button id="btn-attack" class="action-btn attack-btn">
+              <span class="act-icon">⚔️</span>
+              <span class="act-label">공격</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Modal: Character (Stats / Equipment / Skills) -->
+    <div id="modal-character" class="modal-backdrop hidden">
+      <div class="modal-window modal-wide">
+        <div class="modal-header">
+          <div class="modal-tabs" id="char-tabs">
+            <button class="tab-btn active" data-tab="stats">📊 스텟</button>
+            <button class="tab-btn" data-tab="equip">🛡 장비 & 가방</button>
+            <button class="tab-btn" data-tab="skills">✨ 스킬</button>
+            <button class="tab-btn" data-tab="active-perks">✦ 적용 퍽</button>
+          </div>
+          <button class="btn-close" data-close="modal-character">✕</button>
+        </div>
+        <div id="char-modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Modal: Roguelike 3-Card Level-Up Selection (Safe Zone Only) -->
+    <div id="modal-levelup" class="modal-backdrop hidden">
+      <div class="modal-window modal-wide">
+        <div class="modal-header">
+          <div class="perk-header-title">
+            <h2 id="levelup-modal-title">🃏 레벨업 스텟 카드 선택</h2>
+            <span id="levelup-remaining-badge" class="badge-gold">남은 선택: 1회</span>
+          </div>
+          <button class="btn-close" data-close="modal-levelup">✕</button>
+        </div>
+        <div id="levelup-modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Modal: Soul Power Perk Tree (Unified Radial Soul Constellation) -->
+    <div id="modal-perks" class="modal-backdrop hidden">
+      <div class="modal-window modal-xl perk-modal-window">
+        <div class="modal-header">
+          <div class="perk-header-title">
+            <h2>✦ 영혼력 퍽트리</h2>
+            <span id="perk-modal-points" class="value cyan">보유 영혼력: 0</span>
+          </div>
+          <div class="perk-header-actions">
+            <button id="btn-reset-perks" class="btn btn-danger-outline btn-sm">↺ 퍽 초기화</button>
+            <button class="btn-close" data-close="modal-perks">✕</button>
+          </div>
+        </div>
+        <div id="perk-tree-body" class="perk-viewport"></div>
+      </div>
+    </div>
+
+    <!-- Modal: Camp / Shop / Blacksmith -->
+    <div id="modal-camp" class="modal-backdrop hidden">
+      <div class="modal-window modal-wide">
+        <div class="modal-header">
+          <div class="modal-tabs" id="camp-tabs">
+            <button class="tab-btn active" data-camp-tab="rest">🔥 캠프 휴식</button>
+            <button class="tab-btn" data-camp-tab="shop">🛒 물약 상점</button>
+            <button class="tab-btn" data-camp-tab="smith">🔨 대장간 (무기·강화)</button>
+          </div>
+          <div class="camp-gold-bar">
+            <span id="camp-gold-display" class="gold-text">🪙 0</span>
+            <button class="btn-close" data-close="modal-camp">✕</button>
+          </div>
+        </div>
+        <div id="camp-modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Modal: Pause / Run Menu -->
+    <div id="modal-pause" class="modal-backdrop hidden">
+      <div class="modal-window modal-sm">
+        <div class="modal-header">
+          <h2>일시정지</h2>
+          <button class="btn-close" data-close="modal-pause">✕</button>
+        </div>
+        <div class="modal-body pause-body">
+          <p class="muted-text">현재 진행 상황은 자동으로 저장됩니다.<br />(단, 사망 시 로그라이크 규칙에 따라 해당 세계 진행이 초기화됩니다)</p>
+          <button id="btn-pause-resume" class="btn btn-primary btn-block">▶ 계속 플레이</button>
+          <button id="btn-pause-fullscreen" class="btn btn-secondary btn-block">⛶ 전체 화면 전환</button>
+          <button id="btn-pause-hub" class="btn btn-ghost btn-block">🏠 세계 선택으로 (진행 유지)</button>
+          <button id="btn-pause-restart" class="btn btn-danger-outline btn-block">↺ 이 스테이지 처음부터</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Save Data Export/Import -->
+    <div id="modal-save" class="modal-backdrop hidden">
+      <div class="modal-window modal-sm">
+        <div class="modal-header">
+          <h2>⚙ 세이브 데이터 관리</h2>
+          <button class="btn-close" data-close="modal-save">✕</button>
+        </div>
+        <div class="modal-body pause-body">
+          <p class="muted-text">오프라인 브라우저 캐시 초기화에 대비해 계정/영혼력 데이터를 텍스트로 백업하거나 복원할 수 있습니다.</p>
+          <textarea id="save-code-box" class="save-textarea" rows="4" placeholder="내보내기 시 코드가 표시됩니다. 복원하려면 여기에 붙여넣으세요."></textarea>
+          <div class="row-gap">
+            <button id="btn-export-save" class="btn btn-secondary">📤 백업 코드 생성</button>
+            <button id="btn-import-save" class="btn btn-primary">📥 코드로 복원</button>
+          </div>
+          <button id="btn-wipe-save" class="btn btn-danger-outline btn-block">🗑 전체 계정 초기화</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal: Victory / Game Over Result -->
+    <div id="modal-result" class="modal-backdrop hidden">
+      <div class="modal-window modal-sm result-window">
+        <div id="result-content" class="modal-body result-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,768 @@
+import { TILE, TILE_SIZE } from '../world/mapGenerator.js';
+
+export class Renderer {
+  constructor(canvas, minimapCanvas, assets) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.miniCanvas = minimapCanvas;
+    this.miniCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
+    this.assets = assets;
+    this.time = 0;
+    this.minimapTimer = 0;
+  }
+
+  resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    if (this.canvas.width !== Math.floor(w * dpr) || this.canvas.height !== Math.floor(h * dpr)) {
+      this.canvas.width = Math.floor(w * dpr);
+      this.canvas.height = Math.floor(h * dpr);
+    }
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.ctx.imageSmoothingEnabled = false;
+    this.viewW = w;
+    this.viewH = h;
+  }
+
+  /**
+   * Draws a crisp circular clock-sweep timer:
+   * Red pie fills clockwise from 12 o'clock as progress goes 0 -> 1, with a clock hand!
+   */
+  _drawClockTimer(ctx, x, y, radius, progress, isRanged = false) {
+    const p = Math.max(0, Math.min(1, progress));
+    const startAng = -Math.PI / 2;
+    const endAng = startAng + Math.PI * 2 * p;
+
+    ctx.save();
+    // Base danger zone backdrop
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = isRanged ? 'rgba(15, 23, 42, 0.72)' : 'rgba(239, 68, 68, 0.14)';
+    ctx.fill();
+
+    // Clockwise red pie fill
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.arc(x, y, radius, startAng, endAng);
+    ctx.closePath();
+    ctx.fillStyle = isRanged ? 'rgba(239, 68, 68, 0.82)' : `rgba(239, 68, 68, ${0.34 + p * 0.34})`;
+    ctx.fill();
+
+    // Outer clock ring
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = p > 0.8 ? '#fef08a' : 'rgba(248, 113, 113, 0.95)';
+    ctx.lineWidth = isRanged ? 2 : 2.2;
+    ctx.stroke();
+
+    // 12-o'clock reference tick
+    ctx.beginPath();
+    ctx.moveTo(x, y - radius);
+    ctx.lineTo(x, y - radius + Math.min(7, radius * 0.3));
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Moving clock hand needle
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(endAng) * radius, y + Math.sin(endAng) * radius);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Center hub dot
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  render(engine, dt) {
+    if (!engine.active || !engine.world) return;
+    this.time += dt;
+    this.resize();
+
+    const ctx = this.ctx;
+    const world = engine.world;
+    const stage = engine.stage;
+    const pal = stage.palette;
+    const p = engine.player;
+
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, this.viewW, this.viewH);
+
+    const shakeX = engine.camera.shake > 0 ? (Math.random() - 0.5) * engine.camera.shake : 0;
+    const shakeY = engine.camera.shake > 0 ? (Math.random() - 0.5) * engine.camera.shake : 0;
+    const camX = Math.round(engine.camera.x - this.viewW / 2 + shakeX);
+    const camY = Math.round(engine.camera.y - this.viewH / 2 + shakeY);
+
+    ctx.save();
+    ctx.translate(-camX, -camY);
+
+    // 1. Visible Tiles
+    const startX = Math.max(0, Math.floor(camX / TILE_SIZE) - 1);
+    const endX = Math.min(world.width - 1, Math.ceil((camX + this.viewW) / TILE_SIZE) + 1);
+    const startY = Math.max(0, Math.floor(camY / TILE_SIZE) - 1);
+    const endY = Math.min(world.height - 1, Math.ceil((camY + this.viewH) / TILE_SIZE) + 1);
+
+    for (let ty = startY; ty <= endY; ty++) {
+      for (let tx = startX; tx <= endX; tx++) {
+        const idx = ty * world.width + tx;
+        const fogState = world.fog[idx];
+        const px = tx * TILE_SIZE;
+        const py = ty * TILE_SIZE;
+
+        if (fogState === 0) {
+          ctx.fillStyle = '#090d14';
+          ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+          continue;
+        }
+
+        const t = world.tiles[idx];
+        const checker = (tx + ty) % 2 === 0;
+
+        if (t === TILE.FLOOR) {
+          ctx.fillStyle = checker ? pal.floor1 : pal.floor2;
+          ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        } else if (t === TILE.PATH) {
+          ctx.fillStyle = pal.path;
+          ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+          ctx.fillStyle = 'rgba(0,0,0,0.09)';
+          if (checker) ctx.fillRect(px + 4, py + 4, 8, 8);
+        } else if (t === TILE.CAMP) {
+          ctx.fillStyle = pal.campFloor;
+          ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+          ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+          ctx.strokeRect(px + 0.5, py + 0.5, TILE_SIZE - 1, TILE_SIZE - 1);
+        } else if (t === TILE.BOSS) {
+          ctx.fillStyle = pal.bossFloor;
+          ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+          ctx.strokeStyle = 'rgba(239,68,68,0.12)';
+          ctx.strokeRect(px + 1, py + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+        } else if (t === TILE.STONE_WALL) {
+          // Human Kingdom Fortress Stone Battlements
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 8);
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(px + 2, py + TILE_SIZE - 6, TILE_SIZE - 4, 6);
+          ctx.strokeStyle = '#1e293b';
+          ctx.strokeRect(px + 0.5, py + 0.5, TILE_SIZE - 1, TILE_SIZE - 1);
+        } else if (t === TILE.GOBLIN_WALL) {
+          // Goblin Colony Spiked Palisade Wall
+          ctx.fillStyle = '#291512';
+          ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+          ctx.fillStyle = '#5c2419';
+          ctx.fillRect(px + 3, py + 4, 10, TILE_SIZE - 6);
+          ctx.fillRect(px + 18, py + 4, 10, TILE_SIZE - 6);
+          ctx.fillStyle = '#dc2626';
+          ctx.fillRect(px + 6, py + 1, 4, 5);
+          ctx.fillRect(px + 21, py + 1, 4, 5);
+        } else if (t === TILE.ACCENT_WALL) {
+          ctx.fillStyle = stage.id === 1 ? '#1d4ed8' : '#312e81';
+          ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+          ctx.fillStyle = 'rgba(255,255,255,0.16)';
+          ctx.fillRect(px + 4, py + 8 + Math.sin(this.time * 2 + tx) * 2, 12, 3);
+        } else {
+          ctx.fillStyle = pal.wall;
+          ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+          if (stage.id === 1) {
+            ctx.fillStyle = '#14532d';
+            ctx.fillRect(px + 3, py + 2, TILE_SIZE - 6, TILE_SIZE - 8);
+            ctx.fillStyle = '#166534';
+            ctx.fillRect(px + 6, py + 4, TILE_SIZE - 12, TILE_SIZE - 14);
+          } else {
+            ctx.fillStyle = '#2d2629';
+            ctx.fillRect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 6);
+            ctx.fillStyle = '#141013';
+            ctx.fillRect(px + 2, py + TILE_SIZE - 4, TILE_SIZE - 4, 4);
+          }
+        }
+      }
+    }
+
+    // 2. Floor Decor Props
+    for (const d of world.decor) {
+      if (d.x < camX - 20 || d.x > camX + this.viewW + 20 || d.y < camY - 20 || d.y > camY + this.viewH + 20) continue;
+      const idx = Math.floor(d.y / TILE_SIZE) * world.width + Math.floor(d.x / TILE_SIZE);
+      if (world.fog[idx] === 0) continue;
+      ctx.fillStyle = d.color;
+      if (d.kind === 'crystal') {
+        ctx.fillRect(d.x - 2, d.y - 5, 4, 8);
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.fillRect(d.x - 1, d.y - 4, 2, 3);
+      } else if (d.kind === 'flower') {
+        ctx.fillRect(d.x - 2, d.y - 2, 4, 4);
+      } else {
+        ctx.fillRect(d.x - 2, d.y - 1, 5, 2);
+      }
+    }
+
+    // 3. Buildings (Kingdom Houses, Banners, Village Houses, Colony Warning Signs)
+    for (const b of world.buildings || []) {
+      if (b.x < camX - 60 || b.x > camX + this.viewW + 60 || b.y < camY - 60 || b.y > camY + this.viewH + 60) continue;
+      const idx = Math.floor(b.y / TILE_SIZE) * world.width + Math.floor(b.x / TILE_SIZE);
+      if (world.fog[idx] === 0) continue;
+      const fallenV = b.villageId && world.villages?.find((v) => v.id === b.villageId)?.fallen;
+      ctx.save();
+      if (fallenV) ctx.globalAlpha = 0.45;
+      this._drawSprite(ctx, b.sprite, b.x, b.y, b.size || 40, 1);
+      ctx.restore();
+      if (b.label) {
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#000000';
+        ctx.fillText(b.label, b.x + 1, b.y - (b.size || 40) / 2 - 4);
+        ctx.fillStyle = b.sprite === 'warning_sign' ? '#fca5a5' : '#fde047';
+        ctx.fillText(b.label, b.x, b.y - (b.size || 40) / 2 - 5);
+      }
+    }
+
+    // 4. Village Status Labels & HP Bars + Kingdom HP Bar
+    for (const v of world.villages || []) {
+      if (v.x < camX - 100 || v.x > camX + this.viewW + 100 || v.y < camY - 100 || v.y > camY + this.viewH + 100) continue;
+      const idx = Math.floor(v.y / TILE_SIZE) * world.width + Math.floor(v.x / TILE_SIZE);
+      if (world.fog[idx] === 0) continue;
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = v.fallen ? '#fca5a5' : v.underAttackTimer > 0 ? '#fb923c' : '#86efac';
+      ctx.fillText(v.fallen ? `⛓️ ${v.name} (고블린 점령 중)` : `🏘️ ${v.name}`, v.x, v.y - 42);
+      if (!v.fallen && v.hp < v.maxHp) {
+        ctx.fillStyle = 'rgba(0,0,0,0.75)';
+        ctx.fillRect(v.x - 32, v.y - 28, 64, 6);
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(v.x - 31, v.y - 27, 62 * (v.hp / v.maxHp), 4);
+      }
+    }
+
+    if (world.kingdom && world.kingdom.hp < world.kingdom.maxHp) {
+      const k = world.kingdom;
+      if (k.x > camX - 120 && k.x < camX + this.viewW + 120 && k.y > camY - 120 && k.y < camY + this.viewH + 120) {
+        ctx.fillStyle = 'rgba(0,0,0,0.78)';
+        ctx.fillRect(k.x - 44, k.y - 40, 88, 8);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(k.x - 43, k.y - 39, 86 * (k.hp / k.maxHp), 6);
+      }
+    }
+
+    // 5. Destructible Goblin Camp War Totems
+    for (const camp of world.goblinCamps || []) {
+      if (camp.destroyed) continue;
+      if (camp.x < camX - 80 || camp.x > camX + this.viewW + 80 || camp.y < camY - 80 || camp.y > camY + this.viewH + 80) continue;
+      const idx = Math.floor(camp.y / TILE_SIZE) * world.width + Math.floor(camp.x / TILE_SIZE);
+      if (world.fog[idx] === 0) continue;
+
+      ctx.strokeStyle = 'rgba(239,68,68,0.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(camp.x, camp.y + 4, 24 + Math.sin(this.time * 4) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+
+      this._drawSprite(ctx, 'goblin_totem', camp.x, camp.y, 44, 1);
+
+      // If this camp occupies a fallen village, render captured villagers in cages!
+      if (camp.isOccupiedVillage) {
+        this._drawSprite(ctx, 'villager_captive', camp.x - 48, camp.y + 18, 34, 1);
+        this._drawSprite(ctx, 'villager_captive', camp.x + 48, camp.y + 18, 34, -1);
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fde047';
+        const bob = Math.sin(this.time * 4) * 2;
+        ctx.fillText('⛓️ 살려주세요!', camp.x - 48, camp.y - 4 + bob);
+        ctx.fillText('⛓️ 주민 포로', camp.x + 48, camp.y - 4 - bob);
+      }
+
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillText(camp.isOccupiedVillage ? `⛺ ${camp.name} (파괴 시 해방!)` : `⛺ ${camp.name}`, camp.x, camp.y - 32);
+
+      // Camp HP bar
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillRect(camp.x - 28, camp.y - 27, 56, 6);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(camp.x - 27, camp.y - 26, Math.max(0, 54 * (camp.hp / camp.maxHp)), 4);
+    }
+
+    // 6. Ground Attack Wind-up & Special AoE Clock-Sweep Timers!
+    for (const e of world.enemies) {
+      if (e.dead) continue;
+      if (e.x < camX - 180 || e.x > camX + this.viewW + 180 || e.y < camY - 180 || e.y > camY + this.viewH + 180) continue;
+
+      if (e.telegraph) {
+        const tg = e.telegraph;
+        const prog = 1 - tg.timer / tg.maxTimer;
+        this._drawClockTimer(ctx, tg.x, tg.y, tg.radius, prog, false);
+      }
+      if (e.attackWindup && e.attackWindup.kind === 'melee') {
+        const aw = e.attackWindup;
+        const prog = 1 - aw.timer / aw.maxTimer;
+        this._drawClockTimer(ctx, aw.x, aw.y, aw.radius, prog, false);
+      }
+      if (e.attackWindup && e.attackWindup.kind === 'dash') {
+        // Straight-line red dash-slash corridor telegraph!
+        const aw = e.attackWindup;
+        const prog = 1 - aw.timer / aw.maxTimer;
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        ctx.rotate(aw.angle);
+        // Full danger corridor outline
+        ctx.fillStyle = `rgba(239, 68, 68, ${0.14 + prog * 0.18})`;
+        ctx.fillRect(0, -13, aw.dashDist, 26);
+        // Progress fill sweeping down the corridor
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.42)';
+        ctx.fillRect(0, -13, aw.dashDist * prog, 26);
+        ctx.strokeStyle = prog > 0.75 ? '#fef08a' : 'rgba(248, 113, 113, 0.95)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(0, -13, aw.dashDist, 26);
+        // Forward arrow tip
+        ctx.beginPath();
+        ctx.moveTo(aw.dashDist, -15);
+        ctx.lineTo(aw.dashDist + 14, 0);
+        ctx.lineTo(aw.dashDist, 15);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(248, 113, 113, 0.85)';
+        ctx.fill();
+        ctx.restore();
+        // Crisp circular clock timer right above the assassin
+        this._drawClockTimer(ctx, e.x, e.y - 28, 11, prog, true);
+      }
+      if (e.dashAnim) {
+        // High-speed crimson slash streak while dashing!
+        const da = e.dashAnim;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.85)';
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(da.startX, da.startY);
+        ctx.lineTo(e.x, e.y);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 7. Camp & Village NPCs
+    for (const npc of world.npcs) {
+      if (npc.x < camX - 60 || npc.x > camX + this.viewW + 60 || npc.y < camY - 60 || npc.y > camY + this.viewH + 60) continue;
+      if (npc.villageId && world.villages?.find((v) => v.id === npc.villageId)?.fallen) continue;
+      const idx = Math.floor(npc.y / TILE_SIZE) * world.width + Math.floor(npc.x / TILE_SIZE);
+      if (world.fog[idx] === 0) continue;
+      if (npc.kind === 'campfire') {
+        const glow = 54 + Math.sin(this.time * 7) * 6;
+        const grad = ctx.createRadialGradient(npc.x, npc.y, 4, npc.x, npc.y, glow);
+        grad.addColorStop(0, 'rgba(251, 146, 60, 0.35)');
+        grad.addColorStop(1, 'rgba(251, 146, 60, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(npc.x, npc.y, glow, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      this._drawSprite(ctx, npc.sprite, npc.x, npc.y, 34, 1);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(npc.name, npc.x, npc.y - 22);
+    }
+
+    // 8. Treasure Chests
+    const detectPx = engine.derived.stealthDetectRadius * TILE_SIZE;
+    for (const c of world.chests) {
+      if (c.x < camX - 40 || c.x > camX + this.viewW + 40 || c.y < camY - 40 || c.y > camY + this.viewH + 40) continue;
+      const idx = Math.floor(c.y / TILE_SIZE) * world.width + Math.floor(c.x / TILE_SIZE);
+      if (world.fog[idx] === 0) continue;
+      const dist = Math.hypot(c.x - p.x, c.y - p.y);
+      if (c.hidden && !c.opened && dist > detectPx + 35) {
+        if (world.fog[idx] === 2 && Math.sin(this.time * 5 + c.x) > 0.7) {
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(c.x - 2, c.y - 2, 4, 4);
+        }
+        continue;
+      }
+      const key = c.opened ? 'chest_open' : c.rare ? 'chest_rare' : 'chest_closed';
+      this._drawSprite(ctx, key, c.x, c.y, 28, 1);
+    }
+
+    // 9. Allied Village Guards & Royal Knights
+    for (const ally of world.allies || []) {
+      if (ally.dead) continue;
+      if (ally.x < camX - 50 || ally.x > camX + this.viewW + 50 || ally.y < camY - 50 || ally.y > camY + this.viewH + 50) continue;
+      const idx = Math.floor(ally.y / TILE_SIZE) * world.width + Math.floor(ally.x / TILE_SIZE);
+      if (world.fog[idx] !== 2) continue;
+
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(ally.x, ally.y + 10, 11, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      this._drawSprite(ctx, ally.sprite, ally.x, ally.y, ally.kind === 'knight' ? 38 : 34, ally.facing);
+      if (ally.hp < ally.maxHp) {
+        ctx.fillStyle = 'rgba(0,0,0,0.7)';
+        ctx.fillRect(ally.x - 16, ally.y - 24, 32, 5);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(ally.x - 15, ally.y - 23, Math.max(0, 30 * (ally.hp / ally.maxHp)), 3);
+      }
+    }
+
+    // 10. Enemies (only in visible fog tiles!)
+    for (const e of world.enemies) {
+      if (e.dead) continue;
+      if (e.x < camX - 80 || e.x > camX + this.viewW + 80 || e.y < camY - 80 || e.y > camY + this.viewH + 80) continue;
+      const idx = Math.floor(e.y / TILE_SIZE) * world.width + Math.floor(e.x / TILE_SIZE);
+      if (world.fog[idx] !== 2) continue;
+      if (e.stealthed && !e.revealed) continue;
+
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y + e.radius * 0.72, e.radius * 0.85, e.radius * 0.36, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (e.isElite || e.isBoss) {
+        ctx.strokeStyle = e.isBoss ? 'rgba(239,68,68,0.65)' : 'rgba(250,204,21,0.65)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y + 4, e.radius + 5 + Math.sin(this.time * 5) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      const size = e.isBoss ? 64 : e.isElite ? 48 : 34;
+      let lungeX = 0;
+      let lungeY = 0;
+      if (e.thrustAnim) {
+        const tNorm = 1 - e.thrustAnim.timer / e.thrustAnim.maxTimer; // 0 -> 1
+        const ext = tNorm < 0.35 ? tNorm / 0.35 : Math.max(0, 1 - (tNorm - 0.35) / 0.65);
+        lungeX = Math.cos(e.thrustAnim.angle) * (ext * 7);
+        lungeY = Math.sin(e.thrustAnim.angle) * (ext * 7);
+      }
+
+      ctx.save();
+      if (e.stealthed) ctx.globalAlpha = 0.78;
+      this._drawSprite(ctx, e.sprite, e.x + lungeX, e.y + lungeY, size, e.facing);
+      if (e.hitFlash > 0) {
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.beginPath();
+        ctx.arc(e.x + lungeX, e.y + lungeY, e.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Forward Sword Thrust visual (Goblin extends sword cleanly forward!)
+      if (e.thrustAnim) {
+        const ta = e.thrustAnim;
+        const tNorm = 1 - ta.timer / ta.maxTimer;
+        const ext = tNorm < 0.32 ? tNorm / 0.32 : Math.max(0, 1 - (tNorm - 0.32) / 0.68);
+        const reach = 10 + ext * (ta.length - 8);
+        ctx.save();
+        ctx.translate(e.x + lungeX, e.y + lungeY + 2);
+        ctx.rotate(ta.angle);
+        // Subtle white thrust motion streak
+        ctx.fillStyle = `rgba(248, 250, 252, ${0.42 * ext})`;
+        ctx.fillRect(6, -5, reach + 6, 10);
+        // Sword hilt
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(2, -2, 7, 4);
+        // Crossguard
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(8, -5, 3, 10);
+        // Metallic blade thrusting forward
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(11, -3, Math.max(6, reach - 11), 6);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(11, -2, Math.max(6, reach - 13), 2);
+        // Pointed blade tip
+        ctx.beginPath();
+        ctx.moveTo(reach, -3);
+        ctx.lineTo(reach + 8, 0);
+        ctx.lineTo(reach, 3);
+        ctx.closePath();
+        ctx.fillStyle = '#f8fafc';
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Ranged / Mage Attack Windup Clock Timer right above the enemy + faint aim line!
+      if (e.attackWindup && e.attackWindup.kind === 'ranged') {
+        const aw = e.attackWindup;
+        const prog = 1 - aw.timer / aw.maxTimer;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(248, 113, 113, 0.45)';
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y);
+        ctx.lineTo(e.x + Math.cos(aw.angle) * 140, e.y + Math.sin(aw.angle) * 140);
+        ctx.stroke();
+        ctx.restore();
+        this._drawClockTimer(ctx, e.x, e.y - size / 2 - 16, 12, prog, true);
+      }
+
+      if (!e.isBoss && e.hp < e.maxHp) {
+        const bw = e.isElite ? 46 : 30;
+        const bx = e.x - bw / 2;
+        const by = e.y - size / 2 - 6;
+        ctx.fillStyle = 'rgba(0,0,0,0.7)';
+        ctx.fillRect(bx, by, bw, 5);
+        ctx.fillStyle = e.isElite ? '#f59e0b' : '#ef4444';
+        ctx.fillRect(bx + 1, by + 1, Math.max(0, (bw - 2) * (e.hp / e.maxHp)), 3);
+      }
+      if (e.isElite || e.isBoss) {
+        ctx.fillStyle = e.isBoss ? '#fca5a5' : '#fde047';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(e.name, e.x, e.y - size / 2 - 10);
+      } else if (e.raidMode) {
+        // Raider badge!
+        ctx.fillStyle = '#fb923c';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('⚔ 습격대', e.x, e.y - size / 2 - 9);
+      }
+    }
+
+    // 11. Player
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 11, 12, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (p.buffs.guardShout > 0) {
+      ctx.strokeStyle = 'rgba(250,204,21,0.75)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 20, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (p.buffs.hawkEye > 0) {
+      ctx.strokeStyle = 'rgba(56,189,248,0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 22, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.save();
+    if (p.invulnTimer > 0 && Math.floor(this.time * 24) % 2 === 0) ctx.globalAlpha = 0.55;
+    if (p.buffs.smokeStep > 0) ctx.globalAlpha = 0.65;
+    this._drawSprite(ctx, 'player', p.x, p.y, 36, p.facingX);
+    ctx.restore();
+
+    // Active Guard Shield facing the nearest enemy!
+    if (p.buffs.guardBlock > 0) {
+      const ga = p.buffs.guardAngle || 0;
+      const sx = p.x + Math.cos(ga) * 23;
+      const sy = p.y + Math.sin(ga) * 23;
+      ctx.save();
+      // Glowing directional shield barrier arc
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 24, ga - 0.72, ga + 0.72);
+      ctx.stroke();
+
+      // Shield emblem positioned toward the nearest enemy
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      ctx.font = '15px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🛡️', sx, sy + 1);
+      ctx.restore();
+    }
+
+    // 12. Slash & AoE Waves
+    for (const sl of engine.slashes) {
+      const alpha = Math.max(0, sl.timer / sl.maxTimer);
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.65;
+      ctx.fillStyle = sl.color;
+      ctx.beginPath();
+      ctx.moveTo(sl.x, sl.y);
+      ctx.arc(sl.x, sl.y, sl.range, sl.angle - sl.arc / 2, sl.angle + sl.arc / 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 13. Projectiles
+    for (const pr of engine.projectiles) {
+      ctx.fillStyle = pr.color;
+      ctx.beginPath();
+      ctx.arc(pr.x, pr.y, pr.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(pr.x, pr.y, pr.radius * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 14. Particles
+    for (const pt of engine.particles) {
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+    }
+    ctx.globalAlpha = 1;
+
+    // 15. Explored-but-dim Fog Pass
+    ctx.fillStyle = 'rgba(8, 12, 20, 0.56)';
+    for (let ty = startY; ty <= endY; ty++) {
+      for (let tx = startX; tx <= endX; tx++) {
+        if (world.fog[ty * world.width + tx] === 1) {
+          ctx.fillRect(tx * TILE_SIZE, ty * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+        }
+      }
+    }
+
+    // 16. Floating Texts
+    ctx.textAlign = 'center';
+    for (const ft of engine.floatingTexts) {
+      ctx.globalAlpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillStyle = '#000000';
+      ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+
+    // Throttled Minimap Redraw (5Hz -> zero lag even on 150x120 world!)
+    this.minimapTimer -= dt;
+    if (this.minimapTimer <= 0) {
+      this.minimapTimer = 0.2;
+      this.renderMinimap(engine);
+    }
+  }
+
+  _drawSprite(ctx, key, x, y, size, facing = 1) {
+    const img = this.assets.get(key);
+    if (!img) return;
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(y));
+    if (facing < 0) ctx.scale(-1, 1);
+    ctx.drawImage(img, -size / 2, -size / 2, size, size);
+    ctx.restore();
+  }
+
+  renderMinimap(engine) {
+    if (!this.miniCtx || !engine.world) return;
+    const ctx = this.miniCtx;
+    const world = engine.world;
+    const mw = this.miniCanvas.width;
+    const mh = this.miniCanvas.height;
+    const sx = mw / world.width;
+    const sy = mh / world.height;
+
+    ctx.fillStyle = '#090d14';
+    ctx.fillRect(0, 0, mw, mh);
+
+    for (let y = 0; y < world.height; y++) {
+      for (let x = 0; x < world.width; x++) {
+        const idx = y * world.width + x;
+        const f = world.fog[idx];
+        if (f === 0) continue;
+        const t = world.tiles[idx];
+        if (t === TILE.WALL || t === TILE.ACCENT_WALL) {
+          ctx.fillStyle = f === 2 ? '#293548' : '#18202c';
+        } else if (t === TILE.STONE_WALL) {
+          ctx.fillStyle = '#94a3b8';
+        } else if (t === TILE.GOBLIN_WALL) {
+          ctx.fillStyle = '#b91c1c';
+        } else if (t === TILE.CAMP) {
+          ctx.fillStyle = '#22c55e';
+        } else if (t === TILE.BOSS) {
+          ctx.fillStyle = '#7f1d1d';
+        } else if (t === TILE.PATH) {
+          ctx.fillStyle = f === 2 ? '#c2a67a' : '#6e5e46';
+        } else {
+          ctx.fillStyle = f === 2 ? '#475569' : '#26303f';
+        }
+        ctx.fillRect(Math.floor(x * sx), Math.floor(y * sy), Math.ceil(sx), Math.ceil(sy));
+      }
+    }
+
+    // Human Kingdom landmark (always known to the player!)
+    if (world.kingdom) {
+      const kx = (world.kingdom.x / TILE_SIZE) * sx;
+      const ky = (world.kingdom.y / TILE_SIZE) * sy;
+      ctx.fillStyle = '#3b82f6';
+      ctx.fillRect(kx - 4, ky - 4, 8, 8);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(kx - 4, ky - 4, 8, 8);
+    }
+
+    // Villages (green = safe, orange = under attack, red-orange = occupied by goblins!)
+    for (const v of world.villages || []) {
+      const vx = (v.x / TILE_SIZE) * sx;
+      const vy = (v.y / TILE_SIZE) * sy;
+      ctx.fillStyle = v.fallen ? '#dc2626' : v.underAttackTimer > 0 ? '#f97316' : '#4ade80';
+      ctx.beginPath();
+      ctx.arc(vx, vy, v.fallen ? 3.8 : 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      if (v.fallen) {
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+
+    // Goblin Camps (shown in red-orange once explored, or pulsing during raids/war)
+    for (const c of world.goblinCamps || []) {
+      if (c.destroyed) continue;
+      const idx = c.tileY * world.width + c.tileX;
+      if (world.fog[idx] === 0 && !world.finalWarStarted) continue;
+      const cx = (c.x / TILE_SIZE) * sx;
+      const cy = (c.y / TILE_SIZE) * sy;
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(cx - 2.5, cy - 2.5, 5, 5);
+    }
+
+    // Active Raiding Goblin Squads (tiny moving red dots!)
+    for (const e of world.enemies) {
+      if (e.dead || !e.raidMode) continue;
+      const ex = (e.x / TILE_SIZE) * sx;
+      const ey = (e.y / TILE_SIZE) * sy;
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(ex - 1, ey - 1, 2.5, 2.5);
+    }
+
+    // Explored chests
+    for (const c of world.chests) {
+      if (c.opened || c.hidden) continue;
+      const idx = Math.floor(c.y / TILE_SIZE) * world.width + Math.floor(c.x / TILE_SIZE);
+      if (world.fog[idx] === 0) continue;
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect((c.x / TILE_SIZE) * sx - 1, (c.y / TILE_SIZE) * sy - 1, 2.5, 2.5);
+    }
+
+    // Boss / Goblin Colony beacon
+    const bx = (world.bossPos.x / TILE_SIZE) * sx;
+    const by = (world.bossPos.y / TILE_SIZE) * sy;
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(bx, by, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Player dot
+    const px = (engine.player.x / TILE_SIZE) * sx;
+    const py = (engine.player.y / TILE_SIZE) * sy;
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(px, py, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
