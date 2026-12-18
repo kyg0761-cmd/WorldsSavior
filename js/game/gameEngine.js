@@ -304,7 +304,7 @@ export class GameEngine {
 
   getOrRollLevelUpCards() {
     const p = this.player;
-    if (!p || !this.isInSafeZone()) return null;
+    if (!p) return null;
 
     // Prioritize lucky Bonus Skill Card draft first!
     if ((p.pendingSkillDrafts || 0) > 0) {
@@ -330,7 +330,7 @@ export class GameEngine {
 
   chooseLevelUpCard(index) {
     const p = this.player;
-    if (!p || !this.isInSafeZone()) return null;
+    if (!p) return null;
     if (!Array.isArray(p.currentCardOffer) || !p.currentCardOffer[index]) return null;
 
     const offerType = p.currentOfferType || 'stat';
@@ -366,8 +366,6 @@ export class GameEngine {
   }
 
   recalcStats(healFull = false) {
-    const prevMaxHp = this.player.maxHp || 100;
-    const prevMaxMp = this.player.maxMp || 50;
     this.derived = computeDerivedStats(this.player, this.perkBonus);
     this.player.maxHp = this.derived.maxHp;
     this.player.maxMp = this.derived.maxMp;
@@ -375,8 +373,7 @@ export class GameEngine {
       this.player.hp = this.player.maxHp;
       this.player.mp = this.player.maxMp;
     } else {
-      if (this.player.maxHp > prevMaxHp) this.player.hp += this.player.maxHp - prevMaxHp;
-      if (this.player.maxMp > prevMaxMp) this.player.mp += this.player.maxMp - prevMaxMp;
+      // Keep current HP/MP unchanged when Max HP/MP grows (no free mid-combat healing!)
       this.player.hp = Math.min(this.player.hp, this.player.maxHp);
       this.player.mp = Math.min(this.player.mp, this.player.maxMp);
     }
@@ -1817,12 +1814,15 @@ export class GameEngine {
     }
     if (leveledUp) {
       this.recalcStats(false);
-      const bonusHeal = 0.28 + (this.perkBonus.levelUpHealPct || 0);
-      p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * bonusHeal));
-      p.mp = Math.min(p.maxMp, p.mp + Math.round(p.maxMp * bonusHeal));
+      // Do NOT heal HP on level-up (only optional Sage perk applies if invested)
+      if ((this.perkBonus.levelUpHealPct || 0) > 0) {
+        const perkHeal = this.perkBonus.levelUpHealPct;
+        p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * perkHeal));
+        p.mp = Math.min(p.maxMp, p.mp + Math.round(p.maxMp * perkHeal));
+      }
       this.audio.play('levelUp');
       this.addFloatingText(p.x, p.y - 30, `LEVEL UP! (카드 +1)`, '#facc15');
-      this.onToast?.(`✨ 레벨 ${p.level} 달성! 안전지대에서 캐릭터 창의 [레벨업]을 눌러 카드를 선택하세요.`);
+      this.onToast?.(`✨ 레벨 ${p.level} 달성! 캐릭터 창의 [레벨업]을 눌러 카드를 선택하세요.`);
       for (let i = 0; i < 18; i++) this.spawnParticle(p.x, p.y, '#facc15', 4, 0.65);
     }
   }

@@ -508,12 +508,12 @@ html, body {
 
 .action-cluster {
   position: absolute;
-  right: max(14px, env(safe-area-inset-right));
-  bottom: max(14px, env(safe-area-inset-bottom));
+  right: max(26px, calc(env(safe-area-inset-right) + 14px));
+  bottom: max(22px, calc(env(safe-area-inset-bottom) + 12px));
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 8px;
+  gap: 10px;
   pointer-events: auto;
   touch-action: none;
 }
@@ -581,8 +581,8 @@ html, body {
   cursor: pointer;
 }
 .potion-btn {
-  width: 48px;
-  height: 48px;
+  width: 52px;
+  height: 52px;
   background: rgba(22, 101, 52, 0.8);
   border-color: #4ade80;
 }
@@ -593,13 +593,15 @@ html, body {
   border-color: #38bdf8;
 }
 .attack-btn {
-  width: 74px;
-  height: 74px;
+  width: 96px;
+  height: 96px;
   background: radial-gradient(circle at 35% 35%, #ef4444, #991b1b);
   border-color: #fca5a5;
-  box-shadow: 0 4px 16px rgba(239, 68, 68, 0.35);
+  box-shadow: 0 4px 18px rgba(239, 68, 68, 0.42);
 }
 .attack-btn.pressed { transform: scale(0.93); }
+.attack-btn .act-icon { font-size: 1.75rem; }
+.attack-btn .act-label { font-size: 0.78rem; }
 .act-icon { font-size: 1.3rem; line-height: 1; }
 .act-label { font-size: 0.66rem; font-weight: 800; margin-top: 2px; }
 .act-count { font-size: 0.7rem; font-weight: 800; color: #fef08a; }
@@ -1197,10 +1199,10 @@ html, body {
   #minimap-canvas { width: 92px; height: 68px; }
   .joystick-zone { width: 196px; height: 196px; }
   .joystick-base { width: 96px; height: 96px; }
-  .skill-btn { width: 46px; height: 46px; }
-  .attack-btn { width: 64px; height: 64px; }
+  .skill-btn { width: 48px; height: 48px; }
+  .attack-btn { width: 84px; height: 84px; }
   .dodge-btn { width: 52px; height: 52px; }
-  .potion-btn { width: 44px; height: 44px; }
+  .potion-btn { width: 48px; height: 48px; }
   .interact-prompt { bottom: 112px; }
 }
 

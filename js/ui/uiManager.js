@@ -261,10 +261,8 @@ export class UIManager {
       statAlert.classList.remove('hidden');
       statAlert.textContent = hasSkillBonus
         ? `✨ 보너스 스킬 +${p.pendingSkillDrafts}`
-        : eng.isInSafeZone()
-          ? `🃏 레벨업 +${pendingTotal}`
-          : `레벨업 대기 +${pendingTotal}`;
-      statAlert.classList.toggle('ready', eng.isInSafeZone());
+        : `🃏 레벨업 +${pendingTotal}`;
+      statAlert.classList.add('ready');
       charDot.classList.remove('hidden');
     } else {
       statAlert.classList.add('hidden');
@@ -378,16 +376,15 @@ export class UIManager {
       const pendingLv = p.pendingLevelUps || 0;
       const pendingSk = p.pendingSkillDrafts || 0;
       const totalDrafts = pendingLv + pendingSk;
-      const inSafe = eng.isInSafeZone();
-      const canDraft = totalDrafts > 0 && inSafe;
+      const canDraft = totalDrafts > 0;
 
       body.innerHTML = `
         <div class="levelup-safe-banner ${canDraft ? 'ready' : ''}">
           <div class="lv-banner-info">
             <strong>🃏 로그라이크 레벨업 (스텟 대기: ${pendingLv}회${pendingSk > 0 ? ` · ✨ 보너스 스킬: ${pendingSk}회` : ''})</strong>
-            <span>${inSafe
-              ? (totalDrafts > 0 ? '안전지대에 있습니다! 레벨업 시 스텟 카드 3장 중 1장을 고르며, 운이 좋으면 보너스 스킬 카드가 한 번 더 등장합니다.' : '현재 대기 중인 레벨업이 없습니다. 몬스터를 처치해 레벨을 올리세요.')
-              : '⚠️ 안전지대(인간 왕국 · 살아있는 아군 마을 · 드워프 거점)에서만 레벨업 카드를 뽑을 수 있습니다.'}</span>
+            <span>${totalDrafts > 0
+              ? '어디서든 레벨업 카드를 선택할 수 있습니다! (최대 HP만 증가하며 현재 HP는 유지됩니다)'
+              : '현재 대기 중인 레벨업이 없습니다. 몬스터를 처치해 레벨을 올리세요.'}</span>
           </div>
           <button id="btn-char-levelup" class="btn ${canDraft ? 'btn-soul' : 'btn-ghost'}" ${canDraft ? '' : 'disabled'}>
             ${pendingSk > 0 ? `✨ 보너스 스킬 (${pendingSk})` : `✨ 레벨업 (${pendingLv})`}
@@ -445,7 +442,7 @@ export class UIManager {
       `;
 
       document.getElementById('btn-char-levelup')?.addEventListener('click', () => {
-        if (eng.isInSafeZone() && eng.getTotalPendingDrafts() > 0) {
+        if (eng.getTotalPendingDrafts() > 0) {
           this.openLevelUpCardModal();
         }
       });
@@ -711,10 +708,7 @@ export class UIManager {
   openLevelUpCardModal() {
     const eng = this.app.engine;
     const offer = eng.getOrRollLevelUpCards();
-    if (!offer) {
-      this.showToast('안전지대에서만 레벨업 카드를 선택할 수 있습니다.');
-      return;
-    }
+    if (!offer) return;
     this.openModal('modal-levelup');
     this.renderLevelUpCardModal();
   }
@@ -773,7 +767,7 @@ export class UIManager {
         if (!result) return;
         this.renderCharacterModal();
         this.updateHud();
-        if (eng.getTotalPendingDrafts() > 0 && eng.isInSafeZone()) {
+        if (eng.getTotalPendingDrafts() > 0) {
           this.renderLevelUpCardModal();
         } else {
           this.closeModal('modal-levelup');
