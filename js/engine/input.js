@@ -112,14 +112,26 @@ export class InputManager {
         if (this.joyTouchId !== null) return;
         const t = e.changedTouches[0];
         if (!t) return;
+        const zRect = zone.getBoundingClientRect();
+        const zcx = zRect.left + zRect.width / 2;
+        const zcy = zRect.top + zRect.height / 2;
+        const maxZoneR = zRect.width / 2;
+        // Only activate within the circular flexible zone
+        if (Math.hypot(t.clientX - zcx, t.clientY - zcy) > maxZoneR) return;
+
         e.preventDefault();
         this.joyTouchId = t.identifier;
         this.joyActive = true;
-        const rect = base.getBoundingClientRect();
-        this.joyCenter.x = rect.left + rect.width / 2;
-        this.joyCenter.y = rect.top + rect.height / 2;
+
+        // Spawn the joystick origin right where the finger first touched!
+        this.joyCenter.x = t.clientX;
+        this.joyCenter.y = t.clientY;
+        base.style.left = `${t.clientX - zRect.left}px`;
+        base.style.top = `${t.clientY - zRect.top}px`;
         base.classList.add('active');
-        updateKnob(t.clientX, t.clientY);
+        this.joyVec.x = 0;
+        this.joyVec.y = 0;
+        knob.style.transform = 'translate(0px, 0px)';
       }, { passive: false });
 
       zone.addEventListener('touchmove', (e) => {
@@ -199,7 +211,11 @@ export class InputManager {
     this.joyVec.y = 0;
     const base = document.getElementById('joystick-base');
     const knob = document.getElementById('joystick-knob');
-    if (base) base.classList.remove('active');
+    if (base) {
+      base.classList.remove('active');
+      base.style.left = '50%';
+      base.style.top = '50%';
+    }
     if (knob) knob.style.transform = 'translate(0px, 0px)';
   }
 
