@@ -140,7 +140,7 @@ export const ENEMY_TYPES = {
     physAtk: 34,
     magAtk: 26,
     defense: 10,
-    evasion: 22,
+    evasion: 20,
     accuracy: 38,
     speed: 124,
     aggroRange: 380,
