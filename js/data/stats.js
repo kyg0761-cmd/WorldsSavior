@@ -72,6 +72,16 @@ export function getAccountExpForNextLevel(accLevel) {
 }
 
 /**
+ * Pure Logistic Sigmoid Hit Rate (0% ~ 100% asymptotic, never exact 0% or 100%).
+ * Steep change near parity (attackerAcc ≈ defenderEva), smooth diminishing returns at extremes.
+ */
+export function computeHitChance(attackerAcc, defenderEva) {
+  const delta = attackerAcc - defenderEva;
+  const pct = 100 / (1 + Math.exp(-(delta + 6) / 12));
+  return Math.max(0.01, Math.min(99.99, pct));
+}
+
+/**
  * Computes total effective 6 stats + all derived combat/exploration stats
  * from base stats, equipment, stage level, and permanent Soul Power perks.
  */
@@ -175,7 +185,8 @@ export function computeDerivedStats(player, perkBonus) {
     weaponReach = Number((weaponReach + 1.0 + (eagleLv - 1) * 0.5).toFixed(2));
   }
 
-  const accuracy = 82 + total.dex * 0.95 + total.per * 0.65 + (perkBonus.accuracyFlat || 0);
+  // Unit Accuracy Rating (명중력) & Evasion Rating (회피력)
+  const accuracy = 10 + total.dex * 1.2 + total.per * 0.8 + (perkBonus.accuracyFlat || 0);
 
   let moveSpeed = (96 + total.agi * 3.4) * (1 + (perkBonus.moveSpeedPct || 0));
   if (fleetLv > 0) {
@@ -189,11 +200,10 @@ export function computeDerivedStats(player, perkBonus) {
   }
   moveSpeed = Math.min(290, moveSpeed);
 
-  const parryBonus = parryLv > 0 ? total.dex * (0.55 + (parryLv - 1) * 0.25) : 0;
-  const fleetEvade = fleetLv > 0 ? total.agi * (0.35 + (fleetLv - 1) * 0.18) : 0;
-  let evasion = 3 + total.agi * 0.8 + total.per * 0.45 + parryBonus + fleetEvade + (perkBonus.evasionFlat || 0);
-  if (buffs.smokeStep > 0) evasion += 25;
-  evasion = Math.min(72, evasion);
+  const parryBonus = parryLv > 0 ? total.dex * (0.8 + (parryLv - 1) * 0.35) : 0;
+  const fleetEvade = fleetLv > 0 ? total.agi * (0.5 + (fleetLv - 1) * 0.25) : 0;
+  const smokeEvade = buffs.smokeStep > 0 ? 18 : 0;
+  const evasion = 5 + total.agi * 1.2 + total.per * 0.6 + parryBonus + fleetEvade + smokeEvade + (perkBonus.evasionFlat || 0);
 
   let maxHp = 50 + total.vit * 10 + (player.level - 1) * 5 + eqHp;
   maxHp += total.mag * (perkBonus.magToHpRatio || 0);
@@ -228,7 +238,7 @@ export function computeDerivedStats(player, perkBonus) {
     physAtk: Math.round(physAtk),
     magAtk: Math.round(magAtk),
     atkSpeed: Number(atkSpeed.toFixed(2)),
-    accuracy: Math.round(accuracy),
+    accuracy: Number(accuracy.toFixed(1)),
     moveSpeed: Math.round(moveSpeed),
     evasion: Number(evasion.toFixed(1)),
     parryChance: Number(parryBonus.toFixed(1)),

@@ -30,7 +30,7 @@ export const SKILLS = {
     requires: 'guard_block',
     style: '방어/반격',
     category: 'warrior',
-    desc: '[패시브] 손놀림에 비례해 회피(패링) 확률이 상승(손놀림×0.55%+)하며, 패링 성공 시 피해를 막고 주변 적에게 반격 충격을 줍니다.'
+    desc: '[패시브] 손놀림에 비례해 회피력(손놀림×0.8+)이 상승하며, 패링 회피 성공 시 피해를 막고 주변 적에게 반격 충격을 줍니다.'
   },
   riposte_passive: {
     id: 'riposte_passive',
@@ -237,7 +237,7 @@ export const SKILLS = {
     requires: 'dodge_roll',
     style: '도적/기동풍',
     category: 'rogue',
-    desc: '[패시브] 이동 속도가 +8%(레벨당 +4%) 상승하고, 민첩성에 비례해 회피력(민첩×0.35%+)이 증가합니다.'
+    desc: '[패시브] 이동 속도가 +8%(레벨당 +4%) 상승하고, 민첩성에 비례해 회피력(민첩×0.5+)이 증가합니다.'
   },
   shadow_dash: {
     id: 'shadow_dash',

@@ -284,7 +284,7 @@ export const PERKS = {
     icon: '💨',
     maxRank: 3,
     requires: null,
-    desc: (r) => `회피력 +${(r || 1) * 2}%, 이동 속도 +${(r || 1) * 2}%`,
+    desc: (r) => `회피력 +${(r || 1) * 2}, 이동 속도 +${(r || 1) * 2}%`,
     apply: (b, r) => { b.evasionFlat += 2 * r; b.moveSpeedPct += 0.02 * r; }
   },
   r_asn_1: {

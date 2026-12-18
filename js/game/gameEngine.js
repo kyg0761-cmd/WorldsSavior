@@ -1,4 +1,4 @@
-import { PIXELS_PER_METER, createBaseStats, computeDerivedStats, getStageExpForNextLevel } from '../data/stats.js';
+import { PIXELS_PER_METER, createBaseStats, computeDerivedStats, computeHitChance, getStageExpForNextLevel } from '../data/stats.js';
 import { getStageById } from '../data/stages.js';
 import { computePerkBonuses } from '../data/perks.js';
 import { SKILLS } from '../data/skills.js';
@@ -1518,8 +1518,8 @@ export class GameEngine {
     if (e.dead) return;
     if (e.stealthed && !e.revealed) e.revealed = true;
 
-    const hitChance = Math.max(55, Math.min(99, this.derived.accuracy - e.evasion + 12));
-    if (Math.random() * 100 > hitChance) {
+    const hitChance = computeHitChance(this.derived.accuracy, e.evasion);
+    if (Math.random() * 100 >= hitChance) {
       this.audio.play('miss');
       this.addFloatingText(e.x, e.y - 16, '빗나감', '#94a3b8');
       return;
@@ -1634,12 +1634,12 @@ export class GameEngine {
     }
   }
 
-  _damagePlayer(rawDamage, dmgType = 'phys', enemyAccuracy = 90) {
+  _damagePlayer(rawDamage, dmgType = 'phys', enemyAccuracy = 20) {
     const p = this.player;
     if (p.invulnTimer > 0) return;
 
-    const dodgeChance = Math.max(2, Math.min(76, this.derived.evasion - (enemyAccuracy - 85) * 0.5));
-    if (Math.random() * 100 < dodgeChance) {
+    const hitChance = computeHitChance(enemyAccuracy, this.derived.evasion);
+    if (Math.random() * 100 >= hitChance) {
       const parryLv = (p.skillLevels && p.skillLevels.parry_passive) || (p.learnedSkills.includes('parry_passive') ? 1 : 0);
       const riposteLv = (p.skillLevels && p.skillLevels.riposte_passive) || (p.learnedSkills.includes('riposte_passive') ? 1 : 0);
       if (this.perkBonus.counterPhysPct > 0) p.buffs.counterAtk = 3.0;
@@ -1795,7 +1795,7 @@ export class GameEngine {
           const tg = e.telegraph;
           e.telegraph = null;
           if (Math.hypot(p.x - tg.x, p.y - tg.y) <= tg.radius + p.radius) {
-            this._damagePlayer(tg.damage, tg.dmgType, e.accuracy + 8);
+            this._damagePlayer(tg.damage, tg.dmgType, e.accuracy + 6);
           }
           this.slashes.push({ x: tg.x, y: tg.y, angle: 0, range: tg.radius, arc: Math.PI * 2, color: '#ef4444', timer: 0.25, maxTimer: 0.25 });
           this.camera.shake = Math.max(this.camera.shake, 7);
@@ -2209,7 +2209,7 @@ export class GameEngine {
         let hit = false;
         if (Math.hypot(p.x - pr.x, p.y - pr.y) <= p.radius + pr.radius) {
           if (pr.aoeRadius) this._explodeProjectile(pr);
-          else this._damagePlayer(pr.damage, pr.damageType, pr.accuracy || 90);
+          else this._damagePlayer(pr.damage, pr.damageType, pr.accuracy || 24);
           hit = true;
         }
         if (!hit) {
@@ -2244,7 +2244,7 @@ export class GameEngine {
       }
     } else {
       if (Math.hypot(this.player.x - pr.x, this.player.y - pr.y) <= pr.aoeRadius + this.player.radius) {
-        this._damagePlayer(pr.damage, pr.damageType, pr.accuracy || 90);
+        this._damagePlayer(pr.damage, pr.damageType, pr.accuracy || 24);
       }
     }
   }

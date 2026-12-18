@@ -421,9 +421,9 @@ export class UIManager {
               <div><span>물리 공격력</span><strong>${d.physAtk}</strong></div>
               <div><span>마법 공격력</span><strong>${d.magAtk}</strong></div>
               <div><span>공격 속도</span><strong>${d.atkSpeed}x</strong></div>
-              <div><span>명중력</span><strong>${d.accuracy}%</strong></div>
+              <div><span>명중력</span><strong>${d.accuracy}</strong></div>
               <div><span>이동 속도</span><strong>${d.moveSpeed}</strong></div>
-              <div><span>회피력</span><strong>${d.evasion}%</strong></div>
+              <div><span>회피력</span><strong>${d.evasion}</strong></div>
               <div><span>치명타 확률</span><strong>${d.critChance}%</strong></div>
               <div><span>치명타 배율</span><strong>${d.critMult}x</strong></div>
               <div><span>최대 HP</span><strong>${d.maxHp}</strong></div>
