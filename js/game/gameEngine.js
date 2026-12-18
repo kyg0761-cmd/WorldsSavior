@@ -557,11 +557,11 @@ export class GameEngine {
 
     const startKey = sy * w + sx;
     const goalKey = gy * w + gx;
-    const distMap = new Map([[startKey, 0]]);
+    const gMap = new Map([[startKey, 0]]);
     const parentMap = new Map();
-    const queue = [startKey];
-    let qHead = 0;
-    const MAX_VISITED = 280;
+    const open = [{ key: startKey, f: Math.hypot(gx - sx, gy - sy) }];
+    const closed = new Set();
+    const MAX_VISITED = 420;
     let found = false;
 
     const dirs = [
@@ -569,10 +569,24 @@ export class GameEngine {
       [1, 1], [1, -1], [-1, 1], [-1, -1]
     ];
 
-    while (qHead < queue.length && distMap.size < MAX_VISITED) {
-      const cur = queue[qHead++];
-      const curD = distMap.get(cur);
-      if (curD >= maxTiles) continue;
+    while (open.length > 0 && closed.size < MAX_VISITED) {
+      // Pick lowest f-score node (A* search — finds paths around castle walls in a tiny fraction of nodes!)
+      let bestIdx = 0;
+      for (let i = 1; i < open.length; i++) {
+        if (open[i].f < open[bestIdx].f) bestIdx = i;
+      }
+      const cur = open[bestIdx].key;
+      open.splice(bestIdx, 1);
+      if (closed.has(cur)) continue;
+      closed.add(cur);
+
+      if (cur === goalKey) {
+        found = true;
+        break;
+      }
+
+      const curG = gMap.get(cur);
+      if (curG >= maxTiles) continue;
       const cx = cur % w;
       const cy = (cur - cx) / w;
 
@@ -581,23 +595,20 @@ export class GameEngine {
         const ny = cy + dy;
         if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
         const nKey = ny * w + nx;
-        if (distMap.has(nKey)) continue;
+        if (closed.has(nKey)) continue;
         if (!isWalkableTile(tiles[nKey])) continue;
-        // Prevent corner-cutting across diagonal walls
         if (dx !== 0 && dy !== 0) {
           if (!isWalkableTile(tiles[cy * w + nx]) || !isWalkableTile(tiles[ny * w + cx])) continue;
         }
-        const nextD = curD + (dx !== 0 && dy !== 0 ? 1.41 : 1);
-        if (nextD > maxTiles) continue;
-        distMap.set(nKey, nextD);
-        parentMap.set(nKey, cur);
-        if (nKey === goalKey) {
-          found = true;
-          break;
+        const nextG = curG + (dx !== 0 && dy !== 0 ? 1.41 : 1);
+        if (nextG > maxTiles) continue;
+        const prevG = gMap.get(nKey);
+        if (prevG === undefined || nextG < prevG) {
+          gMap.set(nKey, nextG);
+          parentMap.set(nKey, cur);
+          open.push({ key: nKey, f: nextG + Math.hypot(gx - nx, gy - ny) });
         }
-        queue.push(nKey);
       }
-      if (found) break;
     }
 
     if (!found) return { reachable: false, length: Infinity, path: null };
@@ -614,7 +625,7 @@ export class GameEngine {
     if (path.length > 0) {
       path[path.length - 1] = { x: x1, y: y1 };
     }
-    return { reachable: true, length: distMap.get(goalKey), path };
+    return { reachable: true, length: gMap.get(goalKey), path };
   }
 
   // Smart path-following movement: direct when unobstructed, tile waypoints around walls/gates!
@@ -2063,10 +2074,9 @@ export class GameEngine {
       let isPlayerTarget = false;
       let siegeTarget = null;
 
-      // Resolve currently tracked target if still valid
+      // Resolve currently tracked target if still valid (enemies CAN enter & fight inside the Kingdom!)
       if (e._targetKind === 'player') {
-        const playerSafeInKingdom = this.currentZone && this.currentZone.id === 'camp' && !e.raidMode;
-        if (!playerSafeInKingdom && distPlayer <= e.aggroRange * 1.2) {
+        if (distPlayer <= e.aggroRange * 1.2) {
           combatTarget = p;
           isPlayerTarget = true;
         }
@@ -2108,9 +2118,8 @@ export class GameEngine {
           }
         }
 
-        // 2) Player (never aggro player inside safe Kingdom unless Raider/Final War!)
-        const playerSafeInKingdom = this.currentZone && this.currentZone.id === 'camp' && !e.raidMode;
-        if (!playerSafeInKingdom && distPlayer <= e.aggroRange && distPlayer < bestEffDist) {
+        // 2) Player (goblins CAN pursue and invade inside the Kingdom!)
+        if (distPlayer <= e.aggroRange && distPlayer < bestEffDist) {
           if (this._hasClearLine(e.x, e.y, p.x, p.y)) {
             bestEffDist = distPlayer;
             bestTarget = p;
@@ -2140,9 +2149,8 @@ export class GameEngine {
         // Instant aggro switch if a closer CLEAR-LOS unit appears while walking around a wall!
         const curHasLos = this._hasClearLine(e.x, e.y, combatTarget.x, combatTarget.y);
         const curScore = Math.hypot(combatTarget.x - e.x, combatTarget.y - e.y) + (curHasLos ? 0 : 96);
-        const playerSafeInKingdom = this.currentZone && this.currentZone.id === 'camp' && !e.raidMode;
 
-        if (!isPlayerTarget && !playerSafeInKingdom && distPlayer <= e.aggroRange && distPlayer + 20 < curScore && this._hasClearLine(e.x, e.y, p.x, p.y)) {
+        if (!isPlayerTarget && distPlayer <= e.aggroRange && distPlayer + 20 < curScore && this._hasClearLine(e.x, e.y, p.x, p.y)) {
           combatTarget = p;
           isPlayerTarget = true;
           e._targetKind = 'player';
@@ -2178,7 +2186,25 @@ export class GameEngine {
         if (dest) {
           const dDest = Math.hypot(dest.x - e.x, dest.y - e.y);
           if (dDest > 65) {
-            this._moveSmartTowards(e, dest.x, dest.y, e.speed * 0.92, dt, 18);
+            // If assaulting the Human Kingdom from outside its stone walls, funnel smartly through the nearest Gate!
+            let navX = dest.x;
+            let navY = dest.y;
+            if (e.raidTargetType === 'kingdom' && dest.gates && dest.gates.length > 0 && dDest > dest.radius - 28 && !this._hasClearLine(e.x, e.y, dest.x, dest.y)) {
+              let bestGate = dest.gates[0];
+              let bestGD = Math.hypot(bestGate.x - e.x, bestGate.y - e.y);
+              for (const g of dest.gates) {
+                const gd = Math.hypot(g.x - e.x, g.y - e.y);
+                if (gd < bestGD) { bestGD = gd; bestGate = g; }
+              }
+              if (bestGD > 44) {
+                navX = bestGate.x;
+                navY = bestGate.y;
+              } else {
+                navX = bestGate.inX;
+                navY = bestGate.inY;
+              }
+            }
+            this._moveSmartTowards(e, navX, navY, e.speed * 0.92, dt, 22);
           } else if (e.cdTimer <= 0) {
             const ang = Math.atan2(dest.y - e.y, dest.x - e.x);
             if (e.noWindup) {

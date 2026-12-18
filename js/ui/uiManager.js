@@ -1170,7 +1170,7 @@ export class UIManager {
         <div class="camp-rest-box">
           <div class="camp-fire-big">🔥</div>
           <h3>${eng.stage.zones[0].name}</h3>
-          <p class="muted-text">따뜻한 캠프파이어 옆에서 휴식하면 HP와 MP가 100% 회복됩니다.<br/>전초기지 안에서는 몬스터가 공격하지 않습니다.</p>
+          <p class="muted-text">따뜻한 캠프파이어 옆에서 휴식하면 HP와 MP가 100% 회복됩니다.<br/>왕국 성채는 기사단이 지키고 있지만, 고블린 군단이 성문을 뚫고 침공하면 왕국도 점령당할 수 있습니다!</p>
           <button id="btn-camp-heal" class="btn btn-primary">✨ HP / MP 완전 회복 (무료)</button>
         </div>
       `;

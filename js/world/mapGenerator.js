@@ -249,6 +249,26 @@ export function generateWorldMap(stage, seed = Math.floor(Math.random() * 1e9)) 
       tileX: campCenter.x,
       tileY: campCenter.y,
       radius: 11 * TILE_SIZE,
+      gates: [
+        {
+          name: '동문',
+          outX: (campCenter.x + 13.5) * TILE_SIZE,
+          outY: campCenter.y * TILE_SIZE,
+          x: (campCenter.x + 11) * TILE_SIZE,
+          y: campCenter.y * TILE_SIZE,
+          inX: (campCenter.x + 7.5) * TILE_SIZE,
+          inY: campCenter.y * TILE_SIZE
+        },
+        {
+          name: '북문',
+          outX: campCenter.x * TILE_SIZE,
+          outY: (campCenter.y - 13.5) * TILE_SIZE,
+          x: campCenter.x * TILE_SIZE,
+          y: (campCenter.y - 11) * TILE_SIZE,
+          inX: campCenter.x * TILE_SIZE,
+          inY: (campCenter.y - 7.5) * TILE_SIZE
+        }
+      ],
       hp: 1400,
       maxHp: 1400,
       fallen: false,
@@ -317,8 +337,8 @@ export function generateWorldMap(stage, seed = Math.floor(Math.random() * 1e9)) 
     carveTunnel(tiles, zoneGrid, w, h, roadMid.x, roadMid.y, colonyGateTile.x - 2, colonyGateTile.y + 2, 2.3, TILE.PATH, rng);
 
     carveCircle(tiles, zoneGrid, w, h, campCenter.x, campCenter.y, 10.0, TILE.CAMP, 0);
-    carveCircle(tiles, zoneGrid, w, h, campCenter.x + 11, campCenter.y, 2.4, TILE.PATH, 0);
-    carveCircle(tiles, zoneGrid, w, h, campCenter.x, campCenter.y - 11, 2.4, TILE.PATH, 0);
+    carveCircle(tiles, zoneGrid, w, h, campCenter.x + 11, campCenter.y, 2.9, TILE.PATH, 0);
+    carveCircle(tiles, zoneGrid, w, h, campCenter.x, campCenter.y - 11, 2.9, TILE.PATH, 0);
 
     // 4 Villages with Guards
     for (const vd of villageDefs) {
