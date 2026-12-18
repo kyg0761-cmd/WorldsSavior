@@ -1,29 +1,31 @@
 import { STAT_KEYS, STAT_META } from './stats.js';
-import { ALL_SKILL_IDS, SKILLS } from './skills.js';
-
-/**
- * Equal-value Roguelike Level-Up Cards
- * Every card targets the same baseline budget (~4 net stat points, or 1 Skill Learn/Upgrade + 1 stat).
- * No scripted combo bonuses — synergies emerge naturally from the player's build choices!
- */
+import { ALL_SKILL_IDS, SKILLS, isSkillUnlocked, getSkillReqLabel } from './skills.js';
 
 export const BASE_SKILL_BONUS_CHANCE = 0.35;
 
 const SKILL_PRIMARY_STAT = {
   guard_block: 'vit',
-  dodge_roll: 'agi',
-  power_slash: 'str',
-  whirlwind: 'str',
+  parry_passive: 'dex',
+  riposte_passive: 'dex',
   guard_shout: 'vit',
+  power_slash: 'str',
+  keen_edge: 'str',
+  whirlwind: 'str',
+  aura_blade: 'dex',
+  wind_cleave: 'str',
   piercing_arrow: 'dex',
-  triple_shot: 'dex',
   hawk_eye: 'per',
-  shadow_dash: 'agi',
+  eagle_focus: 'per',
+  triple_shot: 'dex',
+  dodge_roll: 'agi',
   venom_daggers: 'dex',
+  fleet_foot: 'agi',
+  shadow_dash: 'agi',
   smoke_step: 'agi',
   fireball: 'mag',
-  frost_nova: 'mag',
-  arcane_missiles: 'mag'
+  arcane_missiles: 'mag',
+  mana_resonance: 'mag',
+  frost_nova: 'mag'
 };
 
 export const STAT_CARDS = [
@@ -41,18 +43,33 @@ function buildSkillCard(skillId, player) {
   const curLv = (player.skillLevels && player.skillLevels[skillId]) || (player.learnedSkills.includes(skillId) ? 1 : 0);
   const statKey = SKILL_PRIMARY_STAT[skillId] || 'str';
   const isUpgrade = curLv > 0;
+  const isPassive = sk.kind === 'passive';
+  const tierLabel = `${sk.tier}단계 ${isPassive ? '패시브' : '액티브'}`;
+  const reqName = getSkillReqLabel(skillId);
+
+  const tierColors = {
+    1: isPassive ? '#22c55e' : '#38bdf8',
+    2: '#4ade80',
+    3: '#c084fc',
+    4: '#fbbf24'
+  };
+
   return {
     id: `c_sk_${skillId}`,
     category: 'skill',
-    tag: isUpgrade ? `스킬 강화 (Lv.${curLv} → ${curLv + 1})` : '신규 스킬 습득',
+    skillKind: sk.kind,
+    tier: sk.tier,
+    tag: isUpgrade ? `${tierLabel} 강화 (Lv.${curLv}→${curLv + 1})` : `${tierLabel} 습득`,
     name: sk.name,
     icon: sk.icon,
-    color: isUpgrade ? '#facc15' : '#38bdf8',
+    color: isUpgrade ? '#facc15' : (tierColors[sk.tier] || '#38bdf8'),
     skillId,
     isUpgrade,
     nextSkillLevel: curLv + 1,
     skillDesc: sk.desc,
-    skillMeta: `${sk.style} · MP ${sk.mpCost} · 쿨타임 ${sk.cooldown}초`,
+    skillMeta: isPassive
+      ? `${sk.style} · 상시 적용 패시브${reqName ? ` · 선행: ${reqName}` : ''}`
+      : `${sk.style} · MP ${sk.mpCost} · 쿨타임 ${sk.cooldown}초${reqName ? ` · 선행: ${reqName}` : ''}`,
     deltas: { [statKey]: 1 }
   };
 }
@@ -73,7 +90,7 @@ export function formatCardDeltas(deltas) {
 }
 
 /**
- * Regular Level-Up: ALWAYS rolls 3 distinct random Stat Cards.
+ * Regular Level-Up: ALWAYS rolls 3 distinct random single-stat Cards.
  */
 export function rollStatCards() {
   const pool = [...STAT_CARDS];
@@ -88,17 +105,22 @@ export function rollStatCards() {
 
 /**
  * Lucky Bonus Round: rolls 3 distinct Skill Learn/Upgrade Cards!
- * Supports per-category weight bonuses from future Soul Power perks (perkBonus.skillCategoryWeight).
+ * Strictly enforces Tech-Tree prerequisites (isSkillUnlocked),
+ * and supports per-category weight bonuses from future Soul Power perks.
  */
 export function rollSkillCards(player, perkBonus = null) {
   const catWeights = (perkBonus && perkBonus.skillCategoryWeight) || {};
-  const available = [...ALL_SKILL_IDS];
+  const learned = player.learnedSkills || [];
+  const available = ALL_SKILL_IDS.filter((sid) => isSkillUnlocked(sid, learned));
   const picked = [];
 
   while (picked.length < 3 && available.length > 0) {
     const weights = available.map((sid) => {
       const sk = SKILLS[sid];
-      const base = 1.0 + (catWeights[sk.category] || 0);
+      const isNewHigherTier = sk.tier >= 2 && !learned.includes(sid);
+      // Newly unlocked higher-tier skills get a rewarding appearance boost so players can finish tech trees!
+      const tierBoost = isNewHigherTier ? 1.55 + (sk.tier - 2) * 0.45 : 1.0;
+      const base = (1.0 + (catWeights[sk.category] || 0)) * tierBoost;
       return Math.max(0.1, base);
     });
     const totalW = weights.reduce((a, b) => a + b, 0);
@@ -124,7 +146,6 @@ export function rollLevelUpCards() {
 export function applyLevelUpCard(player, card) {
   if (!player.skillLevels) player.skillLevels = {};
 
-  // Apply stat deltas (clamped to minimum 1)
   if (card.deltas) {
     for (const [k, delta] of Object.entries(card.deltas)) {
       if (!delta) continue;
@@ -132,14 +153,17 @@ export function applyLevelUpCard(player, card) {
     }
   }
 
-  // Apply skill learn or upgrade
   if (card.category === 'skill' && card.skillId) {
     const sid = card.skillId;
+    const sk = SKILLS[sid];
     if (!player.learnedSkills.includes(sid)) {
       player.learnedSkills.push(sid);
       player.skillLevels[sid] = 1;
-      const emptySlot = player.equippedSkills.findIndex((s) => !s);
-      if (emptySlot !== -1) player.equippedSkills[emptySlot] = sid;
+      // Only auto-equip ACTIVE skills into the 4 active skill slots!
+      if (!sk || sk.kind !== 'passive') {
+        const emptySlot = player.equippedSkills.findIndex((s) => !s);
+        if (emptySlot !== -1) player.equippedSkills[emptySlot] = sid;
+      }
     } else {
       player.skillLevels[sid] = (player.skillLevels[sid] || 1) + 1;
     }

@@ -121,10 +121,32 @@ export function computeDerivedStats(player, perkBonus) {
   const bonusPer = buffs.hawkEye > 0 ? 6 : 0;
   total.per += bonusPer;
 
+  // Passive skill level helper
+  const getPassiveLv = (id) => {
+    if (player.skillLevels && player.skillLevels[id] > 0) return player.skillLevels[id];
+    if (Array.isArray(player.learnedSkills) && player.learnedSkills.includes(id)) return 1;
+    return 0;
+  };
+  const keenLv = getPassiveLv('keen_edge');
+  const auraLv = getPassiveLv('aura_blade');
+  const parryLv = getPassiveLv('parry_passive');
+  const riposteLv = getPassiveLv('riposte_passive');
+  const eagleLv = getPassiveLv('eagle_focus');
+  const fleetLv = getPassiveLv('fleet_foot');
+  const manaResLv = getPassiveLv('mana_resonance');
+
   // Derived formulas
   let physAtk = total.str * 1.0 + eqPhys;
   let magAtk = total.mag * 1.2 + eqMag;
 
+  // Keen Edge (2단계 검술 패시브)
+  if (keenLv > 0 && weaponType === 'sword') {
+    physAtk *= 1 + (0.15 + (keenLv - 1) * 0.08);
+  }
+  // Riposte (3단계 응수 패시브 버프)
+  if (riposteLv > 0 && buffs.riposte > 0) {
+    physAtk *= 1 + (0.35 + (riposteLv - 1) * 0.15);
+  }
   // Berserker low-HP bonus
   if (perkBonus.lowHpPhysPct > 0 && player.maxHp > 0 && player.hp / player.maxHp <= 0.4) {
     physAtk *= 1 + perkBonus.lowHpPhysPct;
@@ -137,25 +159,41 @@ export function computeDerivedStats(player, perkBonus) {
   magAtk *= 1 + (perkBonus.magAtkPct || 0);
 
   let atkSpeed = 0.85 + total.dex * 0.03 + (perkBonus.atkSpeedPct || 0);
+  if (auraLv > 0 && weaponType === 'sword') {
+    atkSpeed *= 1 + (0.12 + (auraLv - 1) * 0.06);
+  }
   if (buffs.shadowHaste > 0 && perkBonus.dodgeHastePct > 0) {
     atkSpeed *= 1 + perkBonus.dodgeHastePct;
   }
   atkSpeed = Math.min(2.8, atkSpeed);
 
+  // Passive weapon reach bonuses (Aura Blade for Sword, Eagle Focus for Bow)
+  if (auraLv > 0 && weaponType === 'sword') {
+    weaponReach = Number((weaponReach + 0.5 + (auraLv - 1) * 0.25).toFixed(2));
+  }
+  if (eagleLv > 0 && weaponType === 'bow') {
+    weaponReach = Number((weaponReach + 1.0 + (eagleLv - 1) * 0.5).toFixed(2));
+  }
+
   const accuracy = 82 + total.dex * 0.95 + total.per * 0.65 + (perkBonus.accuracyFlat || 0);
 
   let moveSpeed = (96 + total.agi * 3.4) * (1 + (perkBonus.moveSpeedPct || 0));
+  if (fleetLv > 0) {
+    moveSpeed *= 1 + (0.08 + (fleetLv - 1) * 0.04);
+  }
   if (buffs.killHaste > 0 && perkBonus.killSpeedPct > 0) {
     moveSpeed *= 1 + perkBonus.killSpeedPct;
   }
   if (buffs.smokeStep > 0) {
     moveSpeed *= 1.32;
   }
-  moveSpeed = Math.min(280, moveSpeed);
+  moveSpeed = Math.min(290, moveSpeed);
 
-  let evasion = 3 + total.agi * 0.8 + total.per * 0.45 + (perkBonus.evasionFlat || 0);
+  const parryBonus = parryLv > 0 ? total.dex * (0.55 + (parryLv - 1) * 0.25) : 0;
+  const fleetEvade = fleetLv > 0 ? total.agi * (0.35 + (fleetLv - 1) * 0.18) : 0;
+  let evasion = 3 + total.agi * 0.8 + total.per * 0.45 + parryBonus + fleetEvade + (perkBonus.evasionFlat || 0);
   if (buffs.smokeStep > 0) evasion += 25;
-  evasion = Math.min(58, evasion);
+  evasion = Math.min(72, evasion);
 
   let maxHp = 50 + total.vit * 10 + (player.level - 1) * 5 + eqHp;
   maxHp += total.mag * (perkBonus.magToHpRatio || 0);
@@ -171,12 +209,17 @@ export function computeDerivedStats(player, perkBonus) {
   const stealthDetectRadius = (2.3 + total.per * 0.34) * (1 + (perkBonus.stealthDetectPct || 0));
 
   let critChance = 5 + total.dex * 0.35 + total.per * 0.25 + (perkBonus.critChanceFlat || 0);
+  if (keenLv > 0 && weaponType === 'sword') critChance += 6 + (keenLv - 1) * 3;
+  if (eagleLv > 0) critChance += total.per * (0.45 + (eagleLv - 1) * 0.2);
   if (buffs.hawkEye > 0) critChance += 15;
-  critChance = Math.min(75, critChance);
+  if (riposteLv > 0 && buffs.riposte > 0) critChance = 100;
+  critChance = Math.min(100, critChance);
 
   const critMult = 1.55 + (perkBonus.critMultBonus || 0);
-  const mpRegen = (2.2 + total.mag * 0.14) * (1 + (perkBonus.mpRegenPct || 0));
+  let mpRegen = (2.2 + total.mag * 0.14) * (1 + (perkBonus.mpRegenPct || 0));
+  if (manaResLv > 0) mpRegen *= 1 + (0.30 + (manaResLv - 1) * 0.15);
   const hpRegen = 0.45 + total.vit * 0.05;
+  const passiveSkillDmgPct = manaResLv > 0 ? 0.12 + (manaResLv - 1) * 0.06 : 0;
 
   return {
     totalStats: total,
@@ -188,6 +231,8 @@ export function computeDerivedStats(player, perkBonus) {
     accuracy: Math.round(accuracy),
     moveSpeed: Math.round(moveSpeed),
     evasion: Number(evasion.toFixed(1)),
+    parryChance: Number(parryBonus.toFixed(1)),
+    passiveSkillDmgPct,
     maxHp,
     maxMp,
     defense: Math.round(defense),

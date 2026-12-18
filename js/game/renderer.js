@@ -600,6 +600,37 @@ export class Renderer {
 
     // 13. Projectiles
     for (const pr of engine.projectiles) {
+      if (pr.shape === 'crescent') {
+        // 4단계 바람 가르기(검풍): 날카로운 초승달 모양 검풍 투사체!
+        const ang = pr.angle ?? Math.atan2(pr.vy, pr.vx);
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(ang);
+        // Outer cyan wind aura crescent
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.88)';
+        ctx.lineWidth = 7;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(-6, 0, pr.radius + 5, -Math.PI * 0.44, Math.PI * 0.44);
+        ctx.stroke();
+        // Sharp bright white inner wind blade
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(-4, 0, pr.radius + 5, -Math.PI * 0.38, Math.PI * 0.38);
+        ctx.stroke();
+        // Trailing wind streaks
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.55)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-4, -10);
+        ctx.lineTo(-22, -12);
+        ctx.moveTo(-4, 10);
+        ctx.lineTo(-22, 12);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
       ctx.fillStyle = pr.color;
       ctx.beginPath();
       ctx.arc(pr.x, pr.y, pr.radius, 0, Math.PI * 2);

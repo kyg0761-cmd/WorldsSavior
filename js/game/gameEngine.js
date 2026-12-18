@@ -126,6 +126,7 @@ export class GameEngine {
         hawkEye: 0,
         smokeStep: 0,
         counterAtk: 0,
+        riposte: 0,
         shadowHaste: 0,
         killHaste: 0,
         spellblade: false
@@ -215,6 +216,7 @@ export class GameEngine {
     if (!this.player.buffs) this.player.buffs = {};
     if (typeof this.player.buffs.guardBlock !== 'number') this.player.buffs.guardBlock = 0;
     if (typeof this.player.buffs.guardAngle !== 'number') this.player.buffs.guardAngle = 0;
+    if (typeof this.player.buffs.riposte !== 'number') this.player.buffs.riposte = 0;
     if (!isPositionWalkable(this.world, this.player.x, this.player.y, this.player.radius * 0.7)) {
       this.player.x = this.world.campPos.x;
       this.player.y = this.world.campPos.y;
@@ -395,7 +397,7 @@ export class GameEngine {
     for (let i = 0; i < 4; i++) {
       p.skillCooldowns[i] = Math.max(0, p.skillCooldowns[i] - dt);
     }
-    for (const key of ['guardBlock', 'guardShout', 'hawkEye', 'smokeStep', 'counterAtk', 'shadowHaste', 'killHaste']) {
+    for (const key of ['guardBlock', 'guardShout', 'hawkEye', 'smokeStep', 'counterAtk', 'riposte', 'shadowHaste', 'killHaste']) {
       if (p.buffs[key] > 0) p.buffs[key] = Math.max(0, p.buffs[key] - dt);
     }
 
@@ -1141,13 +1143,39 @@ export class GameEngine {
         bonusMagic: Math.round(this.derived.totalStats.mag * (this.perkBonus.bonusMagicOnHitRatio || 0))
       });
     } else {
-      // Narrow, single-target melee strike using weapon's exact meter reach (Sword = 2.0m = 64px)
+      // Narrow, single-target melee strike using weapon's exact meter reach (Sword = 1.5m = 48px)
       this.audio.play('swing');
       const range = reachPx;
       const arc = Math.PI * 0.36;
       const dmg = Math.round(this.derived.physAtk * spellbladeMult);
       this.slashes.push({ x: p.x, y: p.y, angle, range, arc, color: '#f8fafc', timer: 0.15, maxTimer: 0.15 });
       this._meleeHitCheck(p.x, p.y, angle, range, arc, dmg, 'phys', true, 8, true);
+
+      // 4단계 전설 검술 패시브: 바람 가르기 (검풍 투사체 추가 발사!)
+      const windLv = (p.skillLevels && p.skillLevels.wind_cleave) || (p.learnedSkills.includes('wind_cleave') ? 1 : 0);
+      if (windLv > 0 && wType === 'sword') {
+        const waveSpeed = 430;
+        const waveReachPx = (6.5 + (windLv - 1) * 0.75) * PIXELS_PER_METER;
+        const waveScale = 0.75 + (windLv - 1) * 0.2;
+        this.audio.play('bow');
+        this.projectiles.push({
+          fromPlayer: true,
+          shape: 'crescent',
+          angle,
+          x: p.x + Math.cos(angle) * 18,
+          y: p.y + Math.sin(angle) * 18,
+          vx: Math.cos(angle) * waveSpeed,
+          vy: Math.sin(angle) * waveSpeed,
+          radius: 14,
+          damage: Math.round(this.derived.physAtk * waveScale * spellbladeMult),
+          damageType: 'phys',
+          pierce: true,
+          hitIds: new Set(),
+          color: '#38bdf8',
+          life: waveReachPx / waveSpeed,
+          bonusMagic: Math.round(this.derived.totalStats.mag * (this.perkBonus.bonusMagicOnHitRatio || 0))
+        });
+      }
     }
   }
 
@@ -1218,7 +1246,7 @@ export class GameEngine {
     const angle = this._getAimAngle();
     p.facingAngle = angle;
     p.facingX = Math.cos(angle) >= 0 ? 1 : -1;
-    const skillMult = (1 + (this.perkBonus.skillDamagePct || 0)) * (1 + (skLv - 1) * 0.2);
+    const skillMult = (1 + (this.perkBonus.skillDamagePct || 0) + (this.derived.passiveSkillDmgPct || 0)) * (1 + (skLv - 1) * 0.2);
 
     switch (skillId) {
       case 'guard_block': {
@@ -1509,6 +1537,7 @@ export class GameEngine {
 
     const isCrit = Math.random() * 100 < this.derived.critChance;
     if (isCrit) dmg *= this.derived.critMult;
+    if (this.player.buffs.riposte > 0) this.player.buffs.riposte = 0;
 
     let finalDmg = Math.max(1, Math.round(dmg));
     if (bonusMagic > 0) finalDmg += Math.max(1, Math.round(bonusMagic * (e.magWeak || 1)));
@@ -1609,11 +1638,28 @@ export class GameEngine {
     const p = this.player;
     if (p.invulnTimer > 0) return;
 
-    const dodgeChance = Math.max(2, Math.min(62, this.derived.evasion - (enemyAccuracy - 85) * 0.5));
+    const dodgeChance = Math.max(2, Math.min(76, this.derived.evasion - (enemyAccuracy - 85) * 0.5));
     if (Math.random() * 100 < dodgeChance) {
-      this.audio.play('miss');
-      this.addFloatingText(p.x, p.y - 20, '회피!', '#38bdf8');
+      const parryLv = (p.skillLevels && p.skillLevels.parry_passive) || (p.learnedSkills.includes('parry_passive') ? 1 : 0);
+      const riposteLv = (p.skillLevels && p.skillLevels.riposte_passive) || (p.learnedSkills.includes('riposte_passive') ? 1 : 0);
       if (this.perkBonus.counterPhysPct > 0) p.buffs.counterAtk = 3.0;
+      if (riposteLv > 0) p.buffs.riposte = 3.0;
+
+      if (parryLv > 0) {
+        // 2단계 패시브 패링 성공: 맑은 금속음 + 반격 충격파!
+        this.audio.play('crit');
+        this.addFloatingText(p.x, p.y - 22, riposteLv > 0 ? '🤺 패링! ⚡응수!' : '🤺 패링!', '#facc15');
+        for (let i = 0; i < 10; i++) this.spawnParticle(p.x, p.y, i % 2 === 0 ? '#facc15' : '#38bdf8', 3.5, 0.35);
+        const parryDmg = Math.max(2, Math.round(this.derived.physAtk * (0.5 + (parryLv - 1) * 0.2)));
+        for (const en of this.world.enemies) {
+          if (!en.dead && Math.hypot(en.x - p.x, en.y - p.y) <= 2.2 * PIXELS_PER_METER + en.radius) {
+            this._damageEnemy(en, parryDmg, 'phys', false, 0, 14);
+          }
+        }
+      } else {
+        this.audio.play('miss');
+        this.addFloatingText(p.x, p.y - 20, riposteLv > 0 ? '회피! ⚡응수!' : '회피!', '#38bdf8');
+      }
       return;
     }
 

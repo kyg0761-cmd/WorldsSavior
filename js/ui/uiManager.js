@@ -1,7 +1,7 @@
 import { STAT_KEYS, STAT_META, getAccountExpForNextLevel } from '../data/stats.js';
 import { STAGES } from '../data/stages.js';
 import { PERK_CLASSES, PERKS, canUpgradePerk } from '../data/perks.js';
-import { SKILLS } from '../data/skills.js';
+import { SKILLS, getUnlockedNextSkills } from '../data/skills.js';
 import { EQUIP_SLOTS, BLACKSMITH_WEAPONS, createBlacksmithItem, getEnhanceCost } from '../data/items.js';
 import { formatCardDeltas } from '../data/cards.js';
 
@@ -577,10 +577,20 @@ export class UIManager {
         });
       });
     } else if (this.activeCharTab === 'skills') {
+      const activeLearned = p.learnedSkills.filter((sid) => SKILLS[sid] && SKILLS[sid].kind !== 'passive');
+      const passiveLearned = p.learnedSkills.filter((sid) => SKILLS[sid] && SKILLS[sid].kind === 'passive');
+
+      const renderNextHint = (sid) => {
+        const nexts = getUnlockedNextSkills(sid);
+        if (nexts.length === 0) return '';
+        const text = nexts.map((n) => `${n.icon} ${n.name}(${n.tier}단계)`).join(', ');
+        return `<div class="skill-unlock-hint">🔓 카드 풀에 해금됨: ${text}</div>`;
+      };
+
       body.innerHTML = `
         <div class="skills-layout">
           <div class="panel-box">
-            <h3>장착 슬롯 (슬롯을 선택 후 아래 스킬을 클릭해 배치)</h3>
+            <h3>액티브 장착 슬롯 (슬롯 선택 후 아래 액티브 스킬을 클릭)</h3>
             <div class="skill-slot-bar">
               ${[0, 1, 2, 3].map((i) => {
                 const sid = p.equippedSkills[i];
@@ -594,11 +604,12 @@ export class UIManager {
               }).join('')}
             </div>
           </div>
+
           <div class="panel-box">
-            <h3>습득한 스킬 (${p.learnedSkills.length} / ${Object.keys(SKILLS).length})</h3>
-            ${p.learnedSkills.length === 0 ? '<p class="muted-text">아직 습득한 스킬이 없습니다. 안전지대에서 [레벨업] 카드를 뽑아 원하는 스킬을 배우고 강화하세요!</p>' : ''}
+            <h3>⚔️ 습득한 액티브 스킬 (${activeLearned.length})</h3>
+            ${activeLearned.length === 0 ? '<p class="muted-text">아직 습득한 액티브 스킬이 없습니다. 안전지대 레벨업에서 보너스 스킬 카드를 노려보세요!</p>' : ''}
             <div class="skill-grid">
-              ${p.learnedSkills.map((sid) => {
+              ${activeLearned.map((sid) => {
                 const sk = SKILLS[sid];
                 const skLv = (p.skillLevels && p.skillLevels[sid]) || 1;
                 const equippedIdx = p.equippedSkills.indexOf(sid);
@@ -606,12 +617,38 @@ export class UIManager {
                   <div class="skill-card ${equippedIdx !== -1 ? 'equipped' : ''}" data-assign-skill="${sid}">
                     <div class="skill-card-top">
                       <strong>${sk.icon} ${sk.name} <span class="gold">Lv.${skLv}</span></strong>
-                      <span class="tag-style">${sk.style}</span>
+                      <span class="tag-style">${sk.tier}단계 · ${sk.style}</span>
                     </div>
                     <p>${sk.desc}</p>
+                    ${renderNextHint(sid)}
                     <div class="skill-meta">
                       <span>MP ${sk.mpCost} · 쿨타임 ${sk.cooldown}초</span>
                       <span>${equippedIdx !== -1 ? `슬롯 ${equippedIdx + 1} 장착 중` : '클릭해 장착'}</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <div class="panel-box">
+            <h3>✨ 상시 발동 패시브 스킬 (${passiveLearned.length})</h3>
+            ${passiveLearned.length === 0 ? '<p class="muted-text">선행 액티브 스킬(예: 가드, 파워 슬래시)을 습득하면 패링·예리한 칼날·검기 숙련·바람 가르기 등 상위 패시브 스킬이 카드 풀에 해금됩니다!</p>' : ''}
+            <div class="skill-grid">
+              ${passiveLearned.map((sid) => {
+                const sk = SKILLS[sid];
+                const skLv = (p.skillLevels && p.skillLevels[sid]) || 1;
+                return `
+                  <div class="skill-card passive-card">
+                    <div class="skill-card-top">
+                      <strong>${sk.icon} ${sk.name} <span class="gold">Lv.${skLv}</span></strong>
+                      <span class="tag-style passive-tag">${sk.tier}단계 패시브</span>
+                    </div>
+                    <p>${sk.desc}</p>
+                    ${renderNextHint(sid)}
+                    <div class="skill-meta">
+                      <span>${sk.style}</span>
+                      <span class="cyan">상시 적용 중</span>
                     </div>
                   </div>
                 `;
