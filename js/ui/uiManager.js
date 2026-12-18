@@ -429,8 +429,9 @@ export class UIManager {
               <div><span>최대 HP</span><strong>${d.maxHp}</strong></div>
               <div><span>최대 MP</span><strong>${d.maxMp}</strong></div>
               <div><span>방어력</span><strong>${d.defense}</strong></div>
-              <div><span>시야 반경</span><strong>${d.visionRadius} 타일</strong></div>
-              <div><span>은신 포착</span><strong>${d.stealthDetectRadius} 타일</strong></div>
+              <div><span>무기 사거리</span><strong>${d.weaponReach.toFixed(1)}m</strong></div>
+              <div><span>시야 반경</span><strong>${d.visionRadius.toFixed(1)}m</strong></div>
+              <div><span>은신 포착</span><strong>${d.stealthDetectRadius.toFixed(1)}m</strong></div>
               <div><span>처치 수</span><strong>${p.kills}</strong></div>
             </div>
           </div>
@@ -448,6 +449,7 @@ export class UIManager {
         const mult = 1 + (it.enhance || 0) * 0.14;
         if (it.physAtk) parts.push(`물공+${Math.round(it.physAtk * mult)}`);
         if (it.magAtk) parts.push(`마공+${Math.round(it.magAtk * mult)}`);
+        if (typeof it.reach === 'number') parts.push(`사거리 ${it.reach.toFixed(1)}m`);
         if (it.defense) parts.push(`방어+${Math.round(it.defense * mult)}`);
         if (it.hp) parts.push(`HP+${Math.round(it.hp * mult)}`);
         if (it.mp) parts.push(`MP+${Math.round(it.mp * mult)}`);
@@ -1174,6 +1176,7 @@ export class UIManager {
 
       const formatWeaponLine = (w) => {
         const parts = [`물공 +${w.physAtk}`];
+        if (typeof w.reach === 'number') parts.push(`사거리 ${w.reach.toFixed(1)}m`);
         if (w.bonuses) {
           for (const [k, v] of Object.entries(w.bonuses)) parts.push(`${STAT_META[k].short} +${v}`);
         }

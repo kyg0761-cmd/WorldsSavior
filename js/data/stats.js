@@ -1,3 +1,4 @@
+export const PIXELS_PER_METER = 32; // 1m = 1 tile (32px)
 export const STAT_KEYS = ['str', 'dex', 'agi', 'mag', 'vit', 'per'];
 
 export const STAT_META = {
@@ -84,6 +85,7 @@ export function computeDerivedStats(player, perkBonus) {
   let eqHp = 0;
   let eqMp = 0;
   let weaponType = 'sword';
+  let weaponReach = 2.0; // meters
 
   const slots = player.equipment || {};
   for (const slotKey of Object.keys(slots)) {
@@ -96,6 +98,7 @@ export function computeDerivedStats(player, perkBonus) {
     if (item.hp) eqHp += Math.round(item.hp * enhanceMult);
     if (item.mp) eqMp += Math.round(item.mp * enhanceMult);
     if (item.weaponType) weaponType = item.weaponType;
+    if (typeof item.reach === 'number') weaponReach = item.reach;
     if (item.bonuses) {
       for (const k of STAT_KEYS) {
         if (item.bonuses[k]) total[k] += item.bonuses[k];
@@ -178,6 +181,7 @@ export function computeDerivedStats(player, perkBonus) {
   return {
     totalStats: total,
     weaponType,
+    weaponReach,
     physAtk: Math.round(physAtk),
     magAtk: Math.round(magAtk),
     atkSpeed: Number(atkSpeed.toFixed(2)),

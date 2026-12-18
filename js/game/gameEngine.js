@@ -1,4 +1,4 @@
-import { createBaseStats, computeDerivedStats, getStageExpForNextLevel } from '../data/stats.js';
+import { PIXELS_PER_METER, createBaseStats, computeDerivedStats, getStageExpForNextLevel } from '../data/stats.js';
 import { getStageById } from '../data/stages.js';
 import { computePerkBonuses } from '../data/perks.js';
 import { SKILLS } from '../data/skills.js';
@@ -1106,41 +1106,45 @@ export class GameEngine {
     const spellbladeMult = p.buffs.spellblade ? 1 + (this.perkBonus.spellbladePct || 0) : 1;
     p.buffs.spellblade = false;
 
+    const reachPx = (this.derived.weaponReach || 2.0) * PIXELS_PER_METER;
+
     if (wType === 'bow') {
       this.audio.play('bow');
+      const arrowSpeed = 410;
       this.projectiles.push({
         fromPlayer: true,
         x: p.x + Math.cos(angle) * 14,
         y: p.y + Math.sin(angle) * 14,
-        vx: Math.cos(angle) * 410,
-        vy: Math.sin(angle) * 410,
+        vx: Math.cos(angle) * arrowSpeed,
+        vy: Math.sin(angle) * arrowSpeed,
         radius: 5,
         damage: Math.round(this.derived.physAtk * 0.95 * spellbladeMult),
         damageType: 'phys',
         color: '#fde047',
-        life: 0.95,
+        life: Math.max(0.25, reachPx / arrowSpeed),
         bonusMagic: Math.round(this.derived.totalStats.mag * (this.perkBonus.bonusMagicOnHitRatio || 0))
       });
     } else if (wType === 'staff') {
       this.audio.play('magic');
+      const orbSpeed = 340;
       this.projectiles.push({
         fromPlayer: true,
         x: p.x + Math.cos(angle) * 14,
         y: p.y + Math.sin(angle) * 14,
-        vx: Math.cos(angle) * 340,
-        vy: Math.sin(angle) * 340,
+        vx: Math.cos(angle) * orbSpeed,
+        vy: Math.sin(angle) * orbSpeed,
         radius: 7,
         damage: Math.round(this.derived.magAtk * 1.0 * spellbladeMult),
         damageType: 'mag',
         color: '#c084fc',
-        life: 0.95,
+        life: Math.max(0.25, reachPx / orbSpeed),
         bonusMagic: Math.round(this.derived.totalStats.mag * (this.perkBonus.bonusMagicOnHitRatio || 0))
       });
     } else {
-      // Compact single-target basic melee strike (gives AoE skills like Power Slash / Whirlwind true identity!)
+      // Narrow, single-target melee strike using weapon's exact meter reach (Sword = 2.0m = 64px)
       this.audio.play('swing');
-      const range = 36;
-      const arc = Math.PI * 0.48;
+      const range = reachPx;
+      const arc = Math.PI * 0.36;
       const dmg = Math.round(this.derived.physAtk * spellbladeMult);
       this.slashes.push({ x: p.x, y: p.y, angle, range, arc, color: '#f8fafc', timer: 0.15, maxTimer: 0.15 });
       this._meleeHitCheck(p.x, p.y, angle, range, arc, dmg, 'phys', true, 8, true);
