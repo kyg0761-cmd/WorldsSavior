@@ -487,7 +487,7 @@ export class GameEngine {
     return moved;
   }
 
-  // Smooth obstacle-steering movement for raiding squads & marching legions
+  // Smooth obstacle-steering movement for direct / open paths
   _steerTowards(ent, tx, ty, spd, dt) {
     const dx = tx - ent.x;
     const dy = ty - ent.y;
@@ -506,6 +506,140 @@ export class GameEngine {
         ent.y += my;
         return;
       }
+    }
+  }
+
+  // Fast ray-march check: true if no solid wall/tree blocks the straight segment
+  _hasClearLine(x0, y0, x1, y1) {
+    const dist = Math.hypot(x1 - x0, y1 - y0);
+    if (dist <= 16) return true;
+    const steps = Math.ceil(dist / 16);
+    const w = this.world.width;
+    const h = this.world.height;
+    const tiles = this.world.tiles;
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const tx = Math.floor((x0 + (x1 - x0) * t) / TILE_SIZE);
+      const ty = Math.floor((y0 + (y1 - y0) * t) / TILE_SIZE);
+      if (tx < 0 || ty < 0 || tx >= w || ty >= h) return false;
+      if (!isWalkableTile(tiles[ty * w + tx])) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Fast bounded tile BFS pathfinder.
+   * - Instant return when clear line-of-sight exists (zero BFS overhead!).
+   * - Rejects targets whose shortest detour around walls/trees exceeds `maxTiles`.
+   */
+  _findTilePath(x0, y0, x1, y1, maxTiles = 11) {
+    const euclid = Math.hypot(x1 - x0, y1 - y0);
+    if (this._hasClearLine(x0, y0, x1, y1)) {
+      const lenTiles = euclid / TILE_SIZE;
+      if (lenTiles > maxTiles + 1) return { reachable: false, length: Infinity, path: null };
+      return { reachable: true, length: lenTiles, path: [{ x: x1, y: y1 }] };
+    }
+
+    const w = this.world.width;
+    const h = this.world.height;
+    const tiles = this.world.tiles;
+    const sx = Math.max(0, Math.min(w - 1, Math.floor(x0 / TILE_SIZE)));
+    const sy = Math.max(0, Math.min(h - 1, Math.floor(y0 / TILE_SIZE)));
+    const gx = Math.max(0, Math.min(w - 1, Math.floor(x1 / TILE_SIZE)));
+    const gy = Math.max(0, Math.min(h - 1, Math.floor(y1 / TILE_SIZE)));
+
+    if (Math.abs(gx - sx) + Math.abs(gy - sy) > maxTiles) {
+      return { reachable: false, length: Infinity, path: null };
+    }
+    if (sx === gx && sy === gy) {
+      return { reachable: true, length: 0, path: [{ x: x1, y: y1 }] };
+    }
+
+    const startKey = sy * w + sx;
+    const goalKey = gy * w + gx;
+    const distMap = new Map([[startKey, 0]]);
+    const parentMap = new Map();
+    const queue = [startKey];
+    let qHead = 0;
+    const MAX_VISITED = 280;
+    let found = false;
+
+    const dirs = [
+      [1, 0], [-1, 0], [0, 1], [0, -1],
+      [1, 1], [1, -1], [-1, 1], [-1, -1]
+    ];
+
+    while (qHead < queue.length && distMap.size < MAX_VISITED) {
+      const cur = queue[qHead++];
+      const curD = distMap.get(cur);
+      if (curD >= maxTiles) continue;
+      const cx = cur % w;
+      const cy = (cur - cx) / w;
+
+      for (const [dx, dy] of dirs) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const nKey = ny * w + nx;
+        if (distMap.has(nKey)) continue;
+        if (!isWalkableTile(tiles[nKey])) continue;
+        // Prevent corner-cutting across diagonal walls
+        if (dx !== 0 && dy !== 0) {
+          if (!isWalkableTile(tiles[cy * w + nx]) || !isWalkableTile(tiles[ny * w + cx])) continue;
+        }
+        const nextD = curD + (dx !== 0 && dy !== 0 ? 1.41 : 1);
+        if (nextD > maxTiles) continue;
+        distMap.set(nKey, nextD);
+        parentMap.set(nKey, cur);
+        if (nKey === goalKey) {
+          found = true;
+          break;
+        }
+        queue.push(nKey);
+      }
+      if (found) break;
+    }
+
+    if (!found) return { reachable: false, length: Infinity, path: null };
+
+    const path = [];
+    let trace = goalKey;
+    while (trace !== startKey && trace !== undefined) {
+      const tx = trace % w;
+      const ty = (trace - tx) / w;
+      path.push({ x: tx * TILE_SIZE + TILE_SIZE / 2, y: ty * TILE_SIZE + TILE_SIZE / 2 });
+      trace = parentMap.get(trace);
+    }
+    path.reverse();
+    if (path.length > 0) {
+      path[path.length - 1] = { x: x1, y: y1 };
+    }
+    return { reachable: true, length: distMap.get(goalKey), path };
+  }
+
+  // Smart path-following movement: direct when unobstructed, tile waypoints around walls/gates!
+  _moveSmartTowards(ent, tx, ty, spd, dt, maxDetourTiles = 14) {
+    if (this._hasClearLine(ent.x, ent.y, tx, ty)) {
+      ent._navPath = null;
+      this._steerTowards(ent, tx, ty, spd, dt);
+      return;
+    }
+
+    ent._navRefresh = (ent._navRefresh || 0) - dt;
+    if (!ent._navPath || ent._navPath.length === 0 || ent._navRefresh <= 0) {
+      ent._navRefresh = 0.45 + Math.random() * 0.15;
+      const res = this._findTilePath(ent.x, ent.y, tx, ty, maxDetourTiles);
+      ent._navPath = res.reachable ? res.path : null;
+    }
+
+    if (ent._navPath && ent._navPath.length > 0) {
+      while (ent._navPath.length > 1 && Math.hypot(ent._navPath[0].x - ent.x, ent._navPath[0].y - ent.y) < 16) {
+        ent._navPath.shift();
+      }
+      const wp = ent._navPath[0];
+      this._steerTowards(ent, wp.x, wp.y, spd, dt);
+    } else {
+      this._steerTowards(ent, tx, ty, spd, dt);
     }
   }
 
@@ -951,27 +1085,74 @@ export class GameEngine {
     const allies = this.world.allies;
     if (!allies || allies.length === 0) return;
 
+    const MAX_GUARD_PATH_TILES = 11;
+
     for (const a of allies) {
       if (a.dead) continue;
       if (a.hitFlash > 0) a.hitFlash -= dt;
       if (a.attackCd > 0) a.attackCd -= dt;
+      a._aggroCd = (a._aggroCd ?? Math.random() * 0.25) - dt;
 
-      // Find nearest threatening enemy near this guard/knight
-      let target = null;
-      let bestD = a.kind === 'knight' ? 320 : 250;
-      for (const e of this.world.enemies) {
-        if (e.dead) continue;
-        const d = Math.hypot(e.x - a.x, e.y - a.y);
-        if (d < bestD) {
-          bestD = d;
-          target = e;
+      const scanRadius = a.kind === 'knight' ? 320 : 250;
+      let target = a._targetUid ? this.world.enemies.find((e) => e.uid === a._targetUid && !e.dead) : null;
+
+      // Always re-evaluate if cooldown elapsed, no target, or target moved far away!
+      // Picks the enemy with the shortest ACTUAL walkable path distance (ignores overly long wall detours,
+      // and immediately switches when a closer enemy appears on the same side of the wall!).
+      if (a._aggroCd <= 0 || !target || Math.hypot(target.x - a.x, target.y - a.y) > scanRadius * 1.25) {
+        a._aggroCd = 0.25 + Math.random() * 0.1;
+        let bestEnemy = null;
+        let bestEffDist = Infinity;
+        let bestPath = null;
+
+        for (const e of this.world.enemies) {
+          if (e.dead) continue;
+          const d = Math.hypot(e.x - a.x, e.y - a.y);
+          if (d >= scanRadius || d >= bestEffDist) continue;
+
+          if (this._hasClearLine(a.x, a.y, e.x, e.y)) {
+            bestEffDist = d;
+            bestEnemy = e;
+            bestPath = null;
+          } else {
+            const res = this._findTilePath(a.x, a.y, e.x, e.y, MAX_GUARD_PATH_TILES);
+            if (!res.reachable) continue; // Detour around wall is too long -> do NOT aggro!
+            const pathPx = res.length * TILE_SIZE;
+            if (pathPx < bestEffDist) {
+              bestEffDist = pathPx;
+              bestEnemy = e;
+              bestPath = res.path;
+            }
+          }
+        }
+
+        target = bestEnemy;
+        a._targetUid = target ? target.uid : null;
+        a._navPath = bestPath;
+        a._navRefresh = 0.45;
+      } else if (target) {
+        // Quick check every frame: if a much closer CLEAR-LOS enemy appears, switch immediately!
+        const curDist = this._hasClearLine(a.x, a.y, target.x, target.y)
+          ? Math.hypot(target.x - a.x, target.y - a.y)
+          : Math.hypot(target.x - a.x, target.y - a.y) + 96;
+        for (const e of this.world.enemies) {
+          if (e.dead || e === target) continue;
+          const d = Math.hypot(e.x - a.x, e.y - a.y);
+          if (d + 20 < curDist && d < scanRadius && this._hasClearLine(a.x, a.y, e.x, e.y)) {
+            target = e;
+            a._targetUid = e.uid;
+            a._navPath = null;
+            break;
+          }
         }
       }
 
       if (target) {
+        const dTarget = Math.hypot(target.x - a.x, target.y - a.y);
         a.facing = target.x >= a.x ? 1 : -1;
-        if (bestD > a.attackRange) {
-          this._steerTowards(a, target.x, target.y, a.speed, dt);
+        const canStrike = dTarget <= a.attackRange && this._hasClearLine(a.x, a.y, target.x, target.y);
+        if (!canStrike) {
+          this._moveSmartTowards(a, target.x, target.y, a.speed, dt, MAX_GUARD_PATH_TILES + 2);
         } else if (a.attackCd <= 0) {
           a.attackCd = a.kind === 'knight' ? 0.82 : 0.85;
           const dmg = Math.max(2, Math.round(a.physAtk - target.defense * 0.4));
@@ -993,13 +1174,14 @@ export class GameEngine {
           if (target.hp <= 0) {
             target.dead = true;
             target.hp = 0;
+            a._targetUid = null;
           }
         }
       } else {
-        // Return gently to home patrol point & recover HP
+        // Return smartly to home patrol point & recover HP
         const dh = Math.hypot(a.homeX - a.x, a.homeY - a.y);
         if (dh > 28) {
-          this._steerTowards(a, a.homeX, a.homeY, a.speed * 0.7, dt);
+          this._moveSmartTowards(a, a.homeX, a.homeY, a.speed * 0.75, dt, 16);
         } else if (a.hp < a.maxHp) {
           a.hp = Math.min(a.maxHp, a.hp + 4 * dt);
         }
@@ -1873,31 +2055,116 @@ export class GameEngine {
         continue;
       }
 
-      // --- 3. Choose Active Target: Nearby Guard/Knight, Player, or Raid Destination ---
+      // --- 3. Smart Target Selection (Path-Aware Aggro: ignores long wall detours, switches to closer target!) ---
+      const MAX_ENEMY_PATH_TILES = 11;
+      e._aggroCd = (e._aggroCd ?? Math.random() * 0.25) - dt;
+
       let combatTarget = null;
-      let combatDist = Infinity;
       let isPlayerTarget = false;
       let siegeTarget = null;
 
-      // Nearby living Ally Guard/Knight
-      for (const ally of this.world.allies || []) {
-        if (ally.dead) continue;
-        const d = Math.hypot(ally.x - e.x, ally.y - e.y);
-        if (d < 200 && d < combatDist) {
-          combatDist = d;
-          combatTarget = ally;
+      // Resolve currently tracked target if still valid
+      if (e._targetKind === 'player') {
+        const playerSafeInKingdom = this.currentZone && this.currentZone.id === 'camp' && !e.raidMode;
+        if (!playerSafeInKingdom && distPlayer <= e.aggroRange * 1.2) {
+          combatTarget = p;
+          isPlayerTarget = true;
+        }
+      } else if (e._targetKind === 'ally' && e._targetUid) {
+        const foundAlly = (this.world.allies || []).find((a) => a.uid === e._targetUid && !a.dead);
+        if (foundAlly && Math.hypot(foundAlly.x - e.x, foundAlly.y - e.y) <= 260) {
+          combatTarget = foundAlly;
         }
       }
 
-      // Player (never aggro player inside safe Kingdom unless Final War or Raider!)
-      const playerSafeInKingdom = this.currentZone && this.currentZone.id === 'camp' && !e.raidMode;
-      if (!playerSafeInKingdom && distPlayer <= e.aggroRange && distPlayer < combatDist) {
-        combatDist = distPlayer;
-        combatTarget = p;
-        isPlayerTarget = true;
+      // Periodically (or when target lost) evaluate all candidates by ACTUAL walkable path distance
+      if (e._aggroCd <= 0 || !combatTarget) {
+        e._aggroCd = 0.28 + Math.random() * 0.12;
+        let bestTarget = null;
+        let bestIsPlayer = false;
+        let bestEffDist = Infinity;
+        let bestPath = null;
+
+        // 1) Nearby living Ally Guards / Knights
+        for (const ally of this.world.allies || []) {
+          if (ally.dead) continue;
+          const d = Math.hypot(ally.x - e.x, ally.y - e.y);
+          if (d >= 220 || d >= bestEffDist) continue;
+          if (this._hasClearLine(e.x, e.y, ally.x, ally.y)) {
+            bestEffDist = d;
+            bestTarget = ally;
+            bestIsPlayer = false;
+            bestPath = null;
+          } else {
+            const res = this._findTilePath(e.x, e.y, ally.x, ally.y, MAX_ENEMY_PATH_TILES);
+            if (!res.reachable) continue; // Too long detour around wall -> do NOT aggro!
+            const pathPx = res.length * TILE_SIZE;
+            if (pathPx < bestEffDist) {
+              bestEffDist = pathPx;
+              bestTarget = ally;
+              bestIsPlayer = false;
+              bestPath = res.path;
+            }
+          }
+        }
+
+        // 2) Player (never aggro player inside safe Kingdom unless Raider/Final War!)
+        const playerSafeInKingdom = this.currentZone && this.currentZone.id === 'camp' && !e.raidMode;
+        if (!playerSafeInKingdom && distPlayer <= e.aggroRange && distPlayer < bestEffDist) {
+          if (this._hasClearLine(e.x, e.y, p.x, p.y)) {
+            bestEffDist = distPlayer;
+            bestTarget = p;
+            bestIsPlayer = true;
+            bestPath = null;
+          } else {
+            const res = this._findTilePath(e.x, e.y, p.x, p.y, MAX_ENEMY_PATH_TILES);
+            if (res.reachable) {
+              const pathPx = res.length * TILE_SIZE;
+              if (pathPx < bestEffDist) {
+                bestEffDist = pathPx;
+                bestTarget = p;
+                bestIsPlayer = true;
+                bestPath = res.path;
+              }
+            }
+          }
+        }
+
+        combatTarget = bestTarget;
+        isPlayerTarget = bestIsPlayer;
+        e._targetKind = bestTarget ? (bestIsPlayer ? 'player' : 'ally') : null;
+        e._targetUid = bestTarget && !bestIsPlayer ? bestTarget.uid : null;
+        e._navPath = bestPath;
+        e._navRefresh = 0.45;
+      } else if (combatTarget) {
+        // Instant aggro switch if a closer CLEAR-LOS unit appears while walking around a wall!
+        const curHasLos = this._hasClearLine(e.x, e.y, combatTarget.x, combatTarget.y);
+        const curScore = Math.hypot(combatTarget.x - e.x, combatTarget.y - e.y) + (curHasLos ? 0 : 96);
+        const playerSafeInKingdom = this.currentZone && this.currentZone.id === 'camp' && !e.raidMode;
+
+        if (!isPlayerTarget && !playerSafeInKingdom && distPlayer <= e.aggroRange && distPlayer + 20 < curScore && this._hasClearLine(e.x, e.y, p.x, p.y)) {
+          combatTarget = p;
+          isPlayerTarget = true;
+          e._targetKind = 'player';
+          e._targetUid = null;
+          e._navPath = null;
+        } else {
+          for (const ally of this.world.allies || []) {
+            if (ally.dead || ally === combatTarget) continue;
+            const d = Math.hypot(ally.x - e.x, ally.y - e.y);
+            if (d < 220 && d + 20 < curScore && this._hasClearLine(e.x, e.y, ally.x, ally.y)) {
+              combatTarget = ally;
+              isPlayerTarget = false;
+              e._targetKind = 'ally';
+              e._targetUid = ally.uid;
+              e._navPath = null;
+              break;
+            }
+          }
+        }
       }
 
-      // If in Raid Mode and no nearby combatant, march toward target Village or Human Kingdom!
+      // If in Raid Mode and no nearby combatant, march smartly toward target Village or Human Kingdom!
       if (!combatTarget && e.raidMode) {
         let dest = this._getTargetObj(e.raidTargetType, e.raidTargetId);
         if (!dest) {
@@ -1911,7 +2178,7 @@ export class GameEngine {
         if (dest) {
           const dDest = Math.hypot(dest.x - e.x, dest.y - e.y);
           if (dDest > 65) {
-            this._steerTowards(e, dest.x, dest.y, e.speed * 0.92, dt);
+            this._moveSmartTowards(e, dest.x, dest.y, e.speed * 0.92, dt, 18);
           } else if (e.cdTimer <= 0) {
             const ang = Math.atan2(dest.y - e.y, dest.x - e.x);
             if (e.noWindup) {
@@ -2030,16 +2297,17 @@ export class GameEngine {
         continue;
       }
 
-      // Approach or Kite
+      // Approach or Kite (with smart pathfinding around walls/trees!)
       const isRanged = e.ai === 'ranged' || e.ai === 'mage' || e.ai === 'bomber';
-      if (dist > e.attackRange + 4) {
-        this._steerTowards(e, combatTarget.x, combatTarget.y, spd, dt);
+      const hasTargetLos = this._hasClearLine(e.x, e.y, combatTarget.x, combatTarget.y);
+      if (dist > e.attackRange + 4 || !hasTargetLos) {
+        this._moveSmartTowards(e, combatTarget.x, combatTarget.y, spd, dt, MAX_ENEMY_PATH_TILES + 2);
       } else if (isRanged && dist < 85) {
         this._moveEntity(e, -Math.cos(angle) * spd * 0.55 * dt, -Math.sin(angle) * spd * 0.55 * dt);
       }
 
-      // Initiate Attack (NO instant contact damage!)
-      if (dist <= e.attackRange + combatTarget.radius + 4 && e.cdTimer <= 0) {
+      // Initiate Attack (NO instant contact damage, and require clear LOS so units never strike through solid walls!)
+      if (hasTargetLos && dist <= e.attackRange + combatTarget.radius + 4 && e.cdTimer <= 0) {
         if (e.stealthed && !e.revealed) {
           e.revealed = true;
           this.addFloatingText(e.x, e.y - 20, '기습!', '#f43f5e');
