@@ -81,10 +81,41 @@ class WorldsSaviorApp {
       return;
     }
 
-    // On deployed HTTPS (e.g., GitHub Pages), register Service Worker for 100% offline PWA play
+    // On deployed HTTPS (e.g., GitHub Pages), register Service Worker with instant update detection
     if (location.protocol === 'https:') {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController && !refreshing) {
+          refreshing = true;
+          window.location.reload();
+        }
+      });
+
+      navigator.serviceWorker
+        .register('./sw.js', { updateViaCache: 'none' })
+        .then((reg) => {
+          reg.update().catch(() => {});
+        })
+        .catch(() => {});
     }
+  }
+
+  async forceUpdateCheck() {
+    this.persistActiveRun();
+    try {
+      if (window.caches) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.update()));
+      }
+    } catch {
+      // ignore if offline
+    }
+    window.location.reload();
   }
 
   _checkOrientation() {

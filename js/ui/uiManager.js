@@ -82,6 +82,12 @@ export class UIManager {
         document.exitFullscreen?.().catch(() => {});
       }
     });
+    document.getElementById('btn-pause-update')?.addEventListener('click', () => {
+      this.app.forceUpdateCheck();
+    });
+    document.getElementById('btn-force-update')?.addEventListener('click', () => {
+      this.app.forceUpdateCheck();
+    });
     document.getElementById('btn-pause-hub')?.addEventListener('click', () => {
       this.closeModal('modal-pause');
       this.app.returnToHub(true);

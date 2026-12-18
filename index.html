@@ -32,7 +32,7 @@
       <div class="hub-container">
         <header class="hub-header">
           <div class="hub-title-block">
-            <div class="hub-badge">OPEN-FIELD ACTION ROGUELIKE RPG</div>
+            <div class="hub-badge">OPEN-FIELD ACTION ROGUELIKE RPG · v1.1.16</div>
             <h1 class="hub-title">WORLDS SAVIOR</h1>
             <p class="hub-subtitle">무너지는 세계들을 구원하고 영혼의 힘을 쌓아가세요</p>
           </div>
@@ -70,7 +70,7 @@
         <main class="stage-grid" id="stage-list"></main>
 
         <footer class="hub-footer">
-          <span>조작: [모바일] 왼손 이동 · 오른손 공격/스킬/물약 &nbsp;|&nbsp; [PC] WASD 이동 · Space/J/클릭 공격 · 1~4 스킬 · Q 물약 · E 상호작용 · C 캐릭터 &nbsp;|&nbsp; v1.1.15</span>
+          <span>조작: [모바일] 왼손 이동 · 오른손 공격/스킬/물약 &nbsp;|&nbsp; [PC] WASD 이동 · Space/J/클릭 공격 · 1~4 스킬 · Q 물약 · E 상호작용 · C 캐릭터 &nbsp;|&nbsp; v1.1.16</span>
         </footer>
       </div>
     </section>
@@ -269,13 +269,14 @@
     <div id="modal-pause" class="modal-backdrop hidden">
       <div class="modal-window modal-sm">
         <div class="modal-header">
-          <h2>일시정지 <small class="muted-text">v1.1.15</small></h2>
+          <h2>일시정지 <small class="muted-text">v1.1.16</small></h2>
           <button class="btn-close" data-close="modal-pause">✕</button>
         </div>
         <div class="modal-body pause-body">
           <p class="muted-text">현재 진행 상황은 자동으로 저장됩니다.<br />(단, 사망 시 로그라이크 규칙에 따라 해당 세계 진행이 초기화됩니다)</p>
           <button id="btn-pause-resume" class="btn btn-primary btn-block">▶ 계속 플레이</button>
           <button id="btn-pause-fullscreen" class="btn btn-secondary btn-block">⛶ 전체 화면 전환</button>
+          <button id="btn-pause-update" class="btn btn-secondary btn-block">🔄 최신 버전 업데이트 확인</button>
           <button id="btn-pause-hub" class="btn btn-ghost btn-block">🏠 세계 선택으로 (진행 유지)</button>
           <button id="btn-pause-restart" class="btn btn-danger-outline btn-block">↺ 이 스테이지 처음부터</button>
         </div>
@@ -296,6 +297,7 @@
             <button id="btn-export-save" class="btn btn-secondary">📤 백업 코드 생성</button>
             <button id="btn-import-save" class="btn btn-primary">📥 코드로 복원</button>
           </div>
+          <button id="btn-force-update" class="btn btn-secondary btn-block">🔄 최신 버전 강제 업데이트 (온라인)</button>
           <button id="btn-wipe-save" class="btn btn-danger-outline btn-block">🗑 전체 계정 초기화</button>
         </div>
       </div>
