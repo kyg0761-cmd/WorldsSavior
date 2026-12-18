@@ -1,4 +1,4 @@
-const CACHE_NAME = 'worlds-savior-v1.1.14';
+const CACHE_NAME = 'worlds-savior-v1.1.15';
 
 const CORE_ASSETS = [
   './',
@@ -50,7 +50,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const clone = response.clone();
