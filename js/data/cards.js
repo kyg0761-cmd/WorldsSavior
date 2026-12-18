@@ -27,33 +27,13 @@ const SKILL_PRIMARY_STAT = {
 };
 
 export const STAT_CARDS = [
-  // === 1. Focused Single-Stat Cards (Net +4) ===
-  { id: 'c_str4', category: 'stat', tag: '특화 수련', name: '거인의 근력', icon: '💪', color: '#ef4444', deltas: { str: 4 } },
-  { id: 'c_dex4', category: 'stat', tag: '특화 수련', name: '장인의 손재주', icon: '🎯', color: '#f59e0b', deltas: { dex: 4 } },
-  { id: 'c_agi4', category: 'stat', tag: '특화 수련', name: '질풍의 발걸음', icon: '💨', color: '#22c55e', deltas: { agi: 4 } },
-  { id: 'c_mag4', category: 'stat', tag: '특화 수련', name: '심연의 마력', icon: '🔮', color: '#a855f7', deltas: { mag: 4 } },
-  { id: 'c_vit4', category: 'stat', tag: '특화 수련', name: '강철의 육체', icon: '❤️', color: '#ec4899', deltas: { vit: 4 } },
-  { id: 'c_per4', category: 'stat', tag: '특화 수련', name: '매의 감각', icon: '👁️', color: '#38bdf8', deltas: { per: 4 } },
-
-  // === 2. Dual / Balanced Stat Cards (Net +4) ===
-  { id: 'c_str_vit', category: 'dual', tag: '복합 수련', name: '전사의 단련', icon: '🛡️', color: '#f87171', deltas: { str: 2, vit: 2 } },
-  { id: 'c_str_dex', category: 'dual', tag: '복합 수련', name: '검사의 호흡', icon: '⚔️', color: '#fb923c', deltas: { str: 2, dex: 2 } },
-  { id: 'c_dex_per', category: 'dual', tag: '복합 수련', name: '사수의 집중', icon: '🏹', color: '#34d399', deltas: { dex: 2, per: 2 } },
-  { id: 'c_agi_per', category: 'dual', tag: '복합 수련', name: '척후병의 기동', icon: '🌿', color: '#2dd4bf', deltas: { agi: 2, per: 2 } },
-  { id: 'c_dex_agi', category: 'dual', tag: '복합 수련', name: '도적의 몸놀림', icon: '🗡️', color: '#fbbf24', deltas: { dex: 2, agi: 2 } },
-  { id: 'c_mag_per', category: 'dual', tag: '복합 수련', name: '현자의 통찰', icon: '✨', color: '#c084fc', deltas: { mag: 2, per: 2 } },
-  { id: 'c_str_mag', category: 'dual', tag: '복합 수련', name: '마검사의 소양', icon: '⚡', color: '#818cf8', deltas: { str: 2, mag: 2 } },
-  { id: 'c_mag_vit', category: 'dual', tag: '복합 수련', name: '마력 갑주의 이해', icon: '💠', color: '#a78bfa', deltas: { mag: 2, vit: 2 } },
-  { id: 'c_vit_per', category: 'dual', tag: '복합 수련', name: '경비병의 경계', icon: '🏰', color: '#60a5fa', deltas: { vit: 2, per: 2 } },
-  { id: 'c_all_bal', category: 'dual', tag: '균형 성장', name: '모험가의 본능', icon: '🧭', color: '#94a3b8', deltas: { str: 1, dex: 1, agi: 1, vit: 1 } },
-
-  // === 3. Trade-Off Cards (+6 / -2 = Net +4, huge payoff if the penalty stat is unused!) ===
-  { id: 'c_trade_str', category: 'trade', tag: '대가와 집중', name: '야수의 맹세', icon: '🪓', color: '#dc2626', deltas: { str: 6, mag: -2 } },
-  { id: 'c_trade_mag', category: 'trade', tag: '대가와 집중', name: '비전의 대가', icon: '🔥', color: '#9333ea', deltas: { mag: 6, str: -2 } },
-  { id: 'c_trade_agi', category: 'trade', tag: '대가와 집중', name: '가벼운 경장', icon: '🌀', color: '#16a34a', deltas: { agi: 5, dex: 1, vit: -2 } },
-  { id: 'c_trade_vit', category: 'trade', tag: '대가와 집중', name: '중갑의 무게', icon: '🪨', color: '#db2777', deltas: { vit: 6, agi: -2 } },
-  { id: 'c_trade_per', category: 'trade', tag: '대가와 집중', name: '냉철한 관찰', icon: '🔭', color: '#0284c7', deltas: { per: 5, dex: 1, str: -2 } },
-  { id: 'c_trade_dex', category: 'trade', tag: '대가와 집중', name: '극한의 정밀함', icon: '⚙️', color: '#d97706', deltas: { dex: 6, vit: -2 } }
+  // 6대 스텟 단일 카드 (각 1종 스텟 +4, 마이너스 효과 없음)
+  { id: 'c_str4', category: 'stat', tag: '능력치 성장', name: '힘 수련', icon: '💪', color: '#ef4444', deltas: { str: 4 } },
+  { id: 'c_dex4', category: 'stat', tag: '능력치 성장', name: '손놀림 수련', icon: '🎯', color: '#f59e0b', deltas: { dex: 4 } },
+  { id: 'c_agi4', category: 'stat', tag: '능력치 성장', name: '민첩성 수련', icon: '💨', color: '#22c55e', deltas: { agi: 4 } },
+  { id: 'c_mag4', category: 'stat', tag: '능력치 성장', name: '마력 수련', icon: '🔮', color: '#a855f7', deltas: { mag: 4 } },
+  { id: 'c_vit4', category: 'stat', tag: '능력치 성장', name: '강인함 수련', icon: '❤️', color: '#ec4899', deltas: { vit: 4 } },
+  { id: 'c_per4', category: 'stat', tag: '능력치 성장', name: '주의력 수련', icon: '👁️', color: '#38bdf8', deltas: { per: 4 } }
 ];
 
 function buildSkillCard(skillId, player) {
