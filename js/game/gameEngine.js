@@ -1704,13 +1704,17 @@ export class GameEngine {
         }
       }
 
-      // --- 0. Active High-Speed Straight-Line Dash-Slash Execution (Goblin Assassin!) ---
+      // --- 0. Active High-Speed Dash-Slash Execution with Wall Sliding (Goblin Assassin!) ---
       if (e.dashAnim) {
         const da = e.dashAnim;
         const stepDt = Math.min(dt, da.timer);
         da.timer -= dt;
-        const moveDist = da.speed * stepDt;
-        const moved = this._moveEntity(e, Math.cos(da.angle) * moveDist, Math.sin(da.angle) * moveDist);
+
+        // Strictly cap movement speed to normal unobstructed dash speed (da.speed)
+        const moveBudget = da.speed * stepDt;
+        const reachedTarget = this._stepDashWithWallSlide(e, da, moveBudget);
+        da.trail.push({ x: e.x, y: e.y });
+        if (da.trail.length > 24) da.trail.shift();
         if (Math.random() < 0.85) this.spawnParticle(e.x, e.y, '#f43f5e', 3.5, 0.25);
 
         // Hit check along the dash path (once per target per dash)
@@ -1727,7 +1731,8 @@ export class GameEngine {
             if (ally.hp <= 0) ally.dead = true;
           }
         }
-        if (da.timer <= 0 || !moved) {
+        // Strictly end dash when normal dash duration expires (even if detouring didn't reach target!)
+        if (da.timer <= 0 || reachedTarget) {
           e.dashAnim = null;
         }
         continue;
@@ -1758,16 +1763,20 @@ export class GameEngine {
           e.cdTimer = e.attackCooldown;
 
           if (aw.kind === 'dash') {
-            // Launch rapid straight-line dash slash!
+            // Launch rapid dash slash (speed & duration capped to unobstructed dash values!)
             if (distPlayer < 520) this.audio.play('dodge');
             const dashDur = 0.17;
             e.dashAnim = {
               angle: aw.angle,
               startX: e.x,
               startY: e.y,
+              targetX: aw.endX,
+              targetY: aw.endY,
               speed: aw.dashDist / dashDur,
               timer: dashDur,
               maxTimer: dashDur,
+              slideSign: 0,
+              trail: [{ x: e.x, y: e.y }],
               damage: aw.damage,
               hitPlayer: false,
               hitAllies: new Set()
@@ -2025,6 +2034,71 @@ export class GameEngine {
         }
       }
     }
+  }
+
+  _stepDashWithWallSlide(e, da, moveBudget) {
+    const colR = e.radius * 0.65;
+    let remaining = moveBudget;
+    const subSize = 4;
+
+    while (remaining > 0.25) {
+      const dxT = da.targetX - e.x;
+      const dyT = da.targetY - e.y;
+      const distT = Math.hypot(dxT, dyT);
+      if (distT <= 3) return true;
+
+      const step = Math.min(subSize, remaining, distT);
+      const baseAng = Math.atan2(dyT, dxT);
+
+      // 1. Direct path toward target
+      const nx = e.x + Math.cos(baseAng) * step;
+      const ny = e.y + Math.sin(baseAng) * step;
+      if (isPositionWalkable(this.world, nx, ny, colR)) {
+        e.x = nx;
+        e.y = ny;
+        da.slideSign = 0;
+        remaining -= step;
+        continue;
+      }
+
+      // 2. Smoothly slide along tree/wall surface without exceeding `step` speed
+      const preferredOrder = da.slideSign === -1 ? [-1, 1] : [1, -1];
+      const degOffsets = [18, 36, 54, 72, 90, 105];
+      let slid = false;
+
+      for (const deg of degOffsets) {
+        const rad = (deg * Math.PI) / 180;
+        let bestCand = null;
+        let bestScore = Infinity;
+
+        for (const sign of preferredOrder) {
+          const a = baseAng + rad * sign;
+          const cx = e.x + Math.cos(a) * step;
+          const cy = e.y + Math.sin(a) * step;
+          if (!isPositionWalkable(this.world, cx, cy, colR)) continue;
+          const lookX = e.x + Math.cos(a) * 14;
+          const lookY = e.y + Math.sin(a) * 14;
+          const openBonus = isPositionWalkable(this.world, lookX, lookY, colR) ? -12 : 0;
+          const score = Math.hypot(da.targetX - cx, da.targetY - cy) + openBonus + (da.slideSign === sign ? -6 : 0);
+          if (score < bestScore) {
+            bestScore = score;
+            bestCand = { cx, cy, sign };
+          }
+        }
+
+        if (bestCand) {
+          e.x = bestCand.cx;
+          e.y = bestCand.cy;
+          da.slideSign = bestCand.sign;
+          remaining -= step;
+          slid = true;
+          break;
+        }
+      }
+
+      if (!slid) break;
+    }
+    return false;
   }
 
   _updateProjectiles(dt) {

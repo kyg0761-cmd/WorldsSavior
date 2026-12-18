@@ -332,15 +332,18 @@ export class Renderer {
         this._drawClockTimer(ctx, e.x, e.y - 28, 11, prog, true);
       }
       if (e.dashAnim) {
-        // High-speed crimson slash streak while dashing!
+        // High-speed crimson slash streak following actual slid dash path!
         const da = e.dashAnim;
+        const pts = da.trail && da.trail.length >= 2 ? da.trail : [{ x: da.startX, y: da.startY }, { x: e.x, y: e.y }];
         ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.lineTo(e.x, e.y);
         ctx.strokeStyle = 'rgba(244, 63, 94, 0.85)';
         ctx.lineWidth = 7;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(da.startX, da.startY);
-        ctx.lineTo(e.x, e.y);
         ctx.stroke();
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
         ctx.lineWidth = 2.5;
