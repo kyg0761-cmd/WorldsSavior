@@ -28,7 +28,7 @@ export const BLACKSMITH_WEAPONS = [
     enhance: 0,
     physAtk: 5,
     magAtk: 0,
-    reach: 2.0,
+    reach: 1.5,
     bonuses: {},
     price: 30,
     value: 30
@@ -47,7 +47,7 @@ export const BLACKSMITH_WEAPONS = [
     enhance: 0,
     physAtk: 12,
     magAtk: 0,
-    reach: 2.0,
+    reach: 1.5,
     bonuses: { str: 1 },
     price: 120,
     value: 120
@@ -66,7 +66,7 @@ export const BLACKSMITH_WEAPONS = [
     enhance: 0,
     physAtk: 22,
     magAtk: 0,
-    reach: 2.0,
+    reach: 1.5,
     bonuses: { str: 2, dex: 1 },
     price: 320,
     value: 320
@@ -85,7 +85,7 @@ export const BLACKSMITH_WEAPONS = [
     enhance: 0,
     physAtk: 36,
     magAtk: 0,
-    reach: 2.0,
+    reach: 1.5,
     bonuses: { str: 4, dex: 2 },
     price: 720,
     value: 720

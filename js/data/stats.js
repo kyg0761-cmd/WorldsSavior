@@ -85,7 +85,7 @@ export function computeDerivedStats(player, perkBonus) {
   let eqHp = 0;
   let eqMp = 0;
   let weaponType = 'sword';
-  let weaponReach = 2.0; // meters
+  let weaponReach = 1.5; // meters
 
   const slots = player.equipment || {};
   for (const slotKey of Object.keys(slots)) {

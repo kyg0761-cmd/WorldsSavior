@@ -1106,7 +1106,7 @@ export class GameEngine {
     const spellbladeMult = p.buffs.spellblade ? 1 + (this.perkBonus.spellbladePct || 0) : 1;
     p.buffs.spellblade = false;
 
-    const reachPx = (this.derived.weaponReach || 2.0) * PIXELS_PER_METER;
+    const reachPx = (this.derived.weaponReach || 1.5) * PIXELS_PER_METER;
 
     if (wType === 'bow') {
       this.audio.play('bow');
