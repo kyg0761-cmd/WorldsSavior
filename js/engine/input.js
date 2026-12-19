@@ -78,11 +78,22 @@ export class InputManager {
       const cy = rect.height / 2;
       const dx = e.clientX - rect.left - cx;
       const dy = e.clientY - rect.top - cy;
+      if (this.cb.onCanvasClick?.(dx, dy)) return;
       const len = Math.hypot(dx, dy) || 1;
       this.mouseWorldDir = { x: dx / len, y: dy / len };
       this.attackHeld = true;
       this.cb.onAttack?.(this.mouseWorldDir);
     });
+    canvas.addEventListener('touchstart', (e) => {
+      const t = e.changedTouches[0];
+      if (!t) return;
+      const rect = canvas.getBoundingClientRect();
+      const dx = t.clientX - rect.left - rect.width / 2;
+      const dy = t.clientY - rect.top - rect.height / 2;
+      if (this.cb.onCanvasClick?.(dx, dy)) {
+        e.preventDefault();
+      }
+    }, { passive: false });
     window.addEventListener('mouseup', () => {
       this.attackHeld = false;
       this.mouseWorldDir = null;
@@ -200,6 +211,10 @@ export class InputManager {
     // Interact button
     const btnInteract = document.getElementById('btn-interact');
     if (btnInteract) {
+      btnInteract.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        this.cb.onInteract?.();
+      }, { passive: false });
       btnInteract.addEventListener('click', () => this.cb.onInteract?.());
     }
   }

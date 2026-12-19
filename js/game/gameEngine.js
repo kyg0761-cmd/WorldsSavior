@@ -432,9 +432,10 @@ export class GameEngine {
     const inSafeHub = curZoneNow && (curZoneNow.id === 'camp' || (curZoneNow.id === 'village' && curZoneNow.dangerClass === 'safe'));
     if (inSafeHub) {
       const safeHealRate = this.derived.safeHealPctPerSec || 0.08;
+      const safeMpRate = this.derived.safeMpPctPerSec || 0.22;
       p.hp = Math.min(p.maxHp, p.hp + p.maxHp * safeHealRate * dt);
       if (!p.channelBeam) {
-        p.mp = Math.min(p.maxMp, p.mp + p.maxMp * 0.14 * dt);
+        p.mp = Math.min(p.maxMp, p.mp + p.maxMp * safeMpRate * dt);
       }
     }
 
@@ -1289,7 +1290,10 @@ export class GameEngine {
       const d = Math.hypot(npc.x - p.x, npc.y - p.y);
       if (d < bestDist) {
         bestDist = d;
-        best = { kind: 'npc', obj: npc, label: `⚡ [E] ${npc.name}` };
+        const label = npc.kind === 'campfire'
+          ? `🔥 [E] ${npc.name} (즉시 회복)`
+          : `⚡ [E] ${npc.name}`;
+        best = { kind: 'npc', obj: npc, label };
       }
     }
     for (const c of this.world.chests) {
@@ -1307,10 +1311,48 @@ export class GameEngine {
     if (!this.active || this.paused || !this.nearestInteractable) return;
     const target = this.nearestInteractable;
     if (target.kind === 'npc') {
+      if (target.obj.kind === 'campfire') {
+        this._restAtCampfire(target.obj);
+        return;
+      }
       this.onOpenCamp?.(target.obj.tab);
     } else if (target.kind === 'chest') {
       this._openChest(target.obj);
     }
+  }
+
+  _restAtCampfire(campfire) {
+    const p = this.player;
+    p.hp = p.maxHp;
+    p.mp = p.maxMp;
+    this.audio.play('potion');
+    this.addFloatingText(p.x, p.y - 24, '🔥 HP/MP 완전 회복!', '#4ade80');
+    for (let i = 0; i < 14; i++) {
+      this.spawnParticle(campfire.x, campfire.y, i % 2 === 0 ? '#fb923c' : '#4ade80', 3.5, 0.55);
+    }
+    this.onToast?.('🔥 모닥불에서 휴식해 체력과 마력이 완전히 회복되었습니다!');
+    this.onHudDirty?.();
+    this.onAutoSave?.();
+  }
+
+  tryClickCampfire(screenOffsetX, screenOffsetY) {
+    if (!this.active || this.paused || !this.world || !this.player) return false;
+    const worldClickX = this.camera.x + screenOffsetX;
+    const worldClickY = this.camera.y + screenOffsetY;
+    const p = this.player;
+    for (const npc of this.world.npcs || []) {
+      if (npc.kind !== 'campfire') continue;
+      if (npc.villageId) {
+        const v = (this.world.villages || []).find((x) => x.id === npc.villageId);
+        if (v && v.fallen) continue;
+      }
+      // Must be near the campfire AND clicking on/near the campfire sprite
+      if (Math.hypot(npc.x - p.x, npc.y - p.y) <= 78 && Math.hypot(npc.x - worldClickX, npc.y - worldClickY) <= 38) {
+        this._restAtCampfire(npc);
+        return true;
+      }
+    }
+    return false;
   }
 
   _openChest(chest) {

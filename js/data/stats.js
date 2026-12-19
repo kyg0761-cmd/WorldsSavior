@@ -228,10 +228,12 @@ export function computeDerivedStats(player, perkBonus) {
   critChance = Math.min(100, critChance);
 
   const critMult = 1.55 + (perkBonus.critMultBonus || 0);
-  let mpRegen = (2.2 + total.mag * 0.14) * (1 + (perkBonus.mpRegenPct || 0));
+  // Slow outdoor natural MP regen so mana management & village rest matter!
+  let mpRegen = (0.55 + total.mag * 0.05) * (1 + (perkBonus.mpRegenPct || 0));
   if (manaResLv > 0) mpRegen *= 1 + (0.30 + (manaResLv - 1) * 0.15);
   const hpRegen = 0.45 + total.vit * 0.05;
   const safeHealPctPerSec = Math.min(0.5, 0.035 + total.vit * 0.008);
+  const safeMpPctPerSec = 0.22; // Fast max-MP proportional recovery in Villages & Kingdom!
   const passiveSkillDmgPct = manaResLv > 0 ? 0.12 + (manaResLv - 1) * 0.06 : 0;
 
   return {
@@ -255,6 +257,7 @@ export function computeDerivedStats(player, perkBonus) {
     critMult: Number(critMult.toFixed(2)),
     mpRegen,
     hpRegen,
-    safeHealPctPerSec
+    safeHealPctPerSec,
+    safeMpPctPerSec
   };
 }

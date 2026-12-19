@@ -34,6 +34,7 @@ class WorldsSaviorApp {
     );
 
     this.input = new InputManager({
+      onCanvasClick: (dx, dy) => this.engine.tryClickCampfire(dx, dy),
       onAttack: (dir) => this.engine.performBasicAttack(dir),
       onSkill: (slot) => this.engine.useSkill(slot, this.input.getMoveVector()),
       onPotion: () => this.engine.usePotion(),
