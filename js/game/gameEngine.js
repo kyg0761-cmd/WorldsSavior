@@ -59,6 +59,8 @@ export class GameEngine {
 
     this.projectiles = [];
     this.slashes = [];
+    this.lightningArcs = [];
+    this.bossAscensions = [];
     this.particles = [];
     this.floatingTexts = [];
     this.shopStock = [];
@@ -119,6 +121,7 @@ export class GameEngine {
       invulnTimer: 0,
       hitFlash: 0,
       dodgeDir: { x: 1, y: 0 },
+      channelBeam: null,
       buffs: {
         guardBlock: 0,
         guardAngle: 0,
@@ -204,8 +207,11 @@ export class GameEngine {
     if (typeof saved.campExpandTimer === 'number') this.world.campExpandTimer = saved.campExpandTimer;
     if (typeof saved.expandedCampCount === 'number') this.world.expandedCampCount = saved.expandedCampCount;
     this.world.finalWarStarted = !!saved.finalWarStarted;
+    this.world.bossDefeated = !!saved.bossDefeated;
+    this.world.bossAscensionDone = saved.bossDefeated ? true : !!saved.bossAscensionDone;
 
     this.player = saved.player;
+    this.player.channelBeam = null;
     if (typeof this.player.pendingLevelUps !== 'number') {
       this.player.pendingLevelUps = Math.floor((this.player.statPoints || 0) / 3);
     }
@@ -269,13 +275,17 @@ export class GameEngine {
       })),
       campExpandTimer: this.world.campExpandTimer ?? 75,
       expandedCampCount: this.world.expandedCampCount || 0,
-      finalWarStarted: !!this.world.finalWarStarted
+      finalWarStarted: !!this.world.finalWarStarted,
+      bossDefeated: !!this.world.bossDefeated,
+      bossAscensionDone: !!this.world.bossAscensionDone
     };
   }
 
   _resetTransientState() {
     this.projectiles = [];
     this.slashes = [];
+    this.lightningArcs = [];
+    this.bossAscensions = [];
     this.particles = [];
     this.floatingTexts = [];
     this.activeBoss = null;
@@ -398,19 +408,34 @@ export class GameEngine {
       if (p.buffs[key] > 0) p.buffs[key] = Math.max(0, p.buffs[key] - dt);
     }
 
-    // Keep active Guard shield pointed dynamically toward the nearest enemy!
+    // Slowly rotate active Guard barrier toward the nearest enemy (capped turn rate so fast/dashing enemies can flank!)
     if (p.buffs.guardBlock > 0) {
       const nearAngle = this._getNearestEnemyAngle(360);
-      if (nearAngle !== null) p.buffs.guardAngle = nearAngle;
+      if (nearAngle !== null) {
+        let diff = nearAngle - p.buffs.guardAngle;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const maxTurn = 2.0 * dt;
+        if (Math.abs(diff) <= maxTurn) {
+          p.buffs.guardAngle = nearAngle;
+        } else {
+          p.buffs.guardAngle += Math.sign(diff) * maxTurn;
+        }
+      }
     }
 
-    // MP natural regen always; HP auto-regen ONLY in Safe Zones (zero outdoor HP regen!)
-    p.mp = Math.min(p.maxMp, p.mp + this.derived.mpRegen * dt);
+    // MP natural regen (paused while channeling Thunder Beam); HP auto-regen ONLY in Safe Zones (scales with VIT!)
+    if (!p.channelBeam) {
+      p.mp = Math.min(p.maxMp, p.mp + this.derived.mpRegen * dt);
+    }
     const curZoneNow = getZoneAt(this.world, this.stage, p.x, p.y);
     const inSafeHub = curZoneNow && (curZoneNow.id === 'camp' || (curZoneNow.id === 'village' && curZoneNow.dangerClass === 'safe'));
     if (inSafeHub) {
-      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.08 * dt);
-      p.mp = Math.min(p.maxMp, p.mp + p.maxMp * 0.14 * dt);
+      const safeHealRate = this.derived.safeHealPctPerSec || 0.08;
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * safeHealRate * dt);
+      if (!p.channelBeam) {
+        p.mp = Math.min(p.maxMp, p.mp + p.maxMp * 0.14 * dt);
+      }
     }
 
     // Check if player is walking on a Road (TILE.PATH -> +25% movement speed!)
@@ -428,10 +453,13 @@ export class GameEngine {
     } else {
       const mv = input.getMoveVector();
       if (Math.abs(mv.x) > 0.05 || Math.abs(mv.y) > 0.05) {
-        const spd = this.derived.moveSpeed * roadMult;
+        const beamSlow = p.channelBeam ? 0.68 : 1.0;
+        const spd = this.derived.moveSpeed * roadMult * beamSlow;
         this._moveEntity(p, mv.x * spd * dt, mv.y * spd * dt);
-        p.facingAngle = Math.atan2(mv.y, mv.x);
-        if (Math.abs(mv.x) > 0.1) p.facingX = mv.x >= 0 ? 1 : -1;
+        if (!p.channelBeam) {
+          p.facingAngle = Math.atan2(mv.y, mv.x);
+          if (Math.abs(mv.x) > 0.1) p.facingX = mv.x >= 0 ? 1 : -1;
+        }
       }
     }
 
@@ -439,12 +467,17 @@ export class GameEngine {
       this.performBasicAttack(input.mouseWorldDir);
     }
 
-    // Fog of War & Zone
+    // Continuous 4-tier Lightning Beam Channeling
+    if (p.channelBeam) {
+      this._updateChannelBeam(dt);
+    }
+
+    // Fog of War & Zone (single-slot top-center transparent zone indicator)
     this._updateFog(false);
     const newZone = getZoneAt(this.world, this.stage, p.x, p.y);
     if (!this.currentZone || newZone.name !== this.currentZone.name) {
       this.currentZone = newZone;
-      this.onToast?.(`${newZone.name} (${newZone.danger})`);
+      this.onToast?.(`${newZone.name} (${newZone.danger})`, 'zone');
       this.onHudDirty?.();
     }
 
@@ -457,6 +490,7 @@ export class GameEngine {
     this._updateAllies(dt);
     this._updateEnemies(dt);
     this._updateProjectiles(dt);
+    this._updateBossAscensions(dt);
     this._updateEffects(dt);
 
     // Camera smooth follow
@@ -768,6 +802,9 @@ export class GameEngine {
     }
 
     // 3. Active Goblin Camps: Periodic Spawning -> Launch Raid Squad when stacked!
+    // Once Goblin King is defeated, goblin legions lose command and stop spawning new reinforcements!
+    if (w.bossDefeated) return;
+
     const liveEnemyCount = w.enemies.reduce((acc, e) => acc + (e.dead ? 0 : 1), 0);
     for (const camp of w.goblinCamps) {
       if (camp.destroyed) continue;
@@ -857,15 +894,51 @@ export class GameEngine {
   _startFinalWar() {
     const w = this.world;
     w.finalWarStarted = true;
-    w.warWaveTimer = 14;
+    w.warWaveTimer = 26;
     this.audio.play('bossAlert');
-    this.camera.shake = 10;
-    this.onToast?.('⚔️ 최종 결전 개시! 모든 고블린 군단이 인간 왕국을 향해 총진격합니다!');
+    this.camera.shake = 12;
+    this.onToast?.('⚔️ 최종 결전 개시! 고블린 군락에서 대군단이 쏟아져 나와 고블린 킹과 함께 인간 왕국으로 총진격합니다!');
 
-    // Mobilize every idle camp goblin & nearby non-boss goblin to march on the Human Kingdom / Villages!
+    const mainTarget = this._findRaidTarget(w.colony.x, w.colony.y);
+
+    // Spawn a massive Final War Goblin Legion right inside/around the Colony for performance + epic scale!
+    if (w.colony && !w.bossDefeated) {
+      const legionPlan = [
+        { type: 'goblin_scout', count: 18 },
+        { type: 'goblin_archer', count: 10 },
+        { type: 'goblin_assassin', count: 8 }
+      ];
+      for (const grp of legionPlan) {
+        for (let i = 0; i < grp.count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = 65 + Math.random() * 290;
+          const sx = w.colony.x + Math.cos(ang) * dist;
+          const sy = w.colony.y + Math.sin(ang) * dist;
+          const spawnX = isPositionWalkable(w, sx, sy, 10) ? sx : w.colony.gateX + (Math.random() - 0.5) * 90;
+          const spawnY = isPositionWalkable(w, sx, sy, 10) ? sy : w.colony.gateY + (Math.random() - 0.5) * 90;
+          const uid = `e_${w.nextEnemyUid++}`;
+          const en = createEnemyInstance(grp.type, spawnX, spawnY, 3, uid, {
+            raidMode: !!mainTarget,
+            raidTargetType: mainTarget ? mainTarget.type : null,
+            raidTargetId: mainTarget ? mainTarget.id : null
+          });
+          if (en) w.enemies.push(en);
+        }
+      }
+    }
+
+    // Mobilize Goblin King + every goblin in camps/colony to march on the Human Kingdom / Villages!
     for (const e of w.enemies) {
-      if (e.dead || e.isBoss || e.isElite) continue;
-      if (e.campId || Math.random() < 0.45) {
+      if (e.dead) continue;
+      if (e.isBoss) {
+        if (mainTarget) {
+          e.raidMode = true;
+          e.raidTargetType = mainTarget.type;
+          e.raidTargetId = mainTarget.id;
+        }
+        continue;
+      }
+      if (e.campId || Math.hypot(e.x - w.colony.x, e.y - w.colony.y) < 560 || Math.random() < 0.55) {
         const target = this._findRaidTarget(e.x, e.y);
         if (target) {
           e.raidMode = true;
@@ -1183,6 +1256,12 @@ export class GameEngine {
             target.dead = true;
             target.hp = 0;
             a._targetUid = null;
+            if (target.isBoss) {
+              this._handleBossDefeated(target, false);
+            } else {
+              this._checkStageClearCondition();
+            }
+            this.onHudDirty?.();
           }
         }
       } else {
@@ -1285,6 +1364,9 @@ export class GameEngine {
   performBasicAttack(overrideDir = null) {
     if (!this.active || this.paused) return;
     const p = this.player;
+    if (p.channelBeam) {
+      p.channelBeam = null;
+    }
     if (p.attackCd > 0) return;
 
     const wType = this.derived.weaponType || 'sword';
@@ -1413,7 +1495,26 @@ export class GameEngine {
     const skillId = p.equippedSkills[slotIndex];
     if (!skillId) return;
     const sk = SKILLS[skillId];
-    if (!sk || p.skillCooldowns[slotIndex] > 0) return;
+    if (!sk) return;
+
+    // Pressing any skill button stops an active Thunder Beam channel!
+    // If pressing the same Thunder Beam slot while channeling, simply stop the beam cleanly.
+    if (p.channelBeam) {
+      const sameBeamSlot = p.channelBeam.slotIndex === slotIndex && skillId === 'thunder_beam';
+      p.channelBeam = null;
+      this.onHudDirty?.();
+      if (sameBeamSlot) return;
+    }
+
+    if (p.skillCooldowns[slotIndex] > 0) return;
+
+    // Enforce weapon-specific skills (e.g., Sword skills require Sword, Bow skills require Bow)
+    if (sk.weaponReq && this.derived.weaponType !== sk.weaponReq) {
+      const reqLabel = sk.weaponReq === 'sword' ? '⚔️ 검 장착 필요!' : '🏹 활 장착 필요!';
+      this.audio.play('miss');
+      this.addFloatingText(p.x, p.y - 24, reqLabel, '#f87171');
+      return;
+    }
 
     const mpCost = Math.max(1, Math.round(sk.mpCost * (1 - (this.perkBonus.mpCostReduction || 0))));
     if (p.mp < mpCost) {
@@ -1441,12 +1542,12 @@ export class GameEngine {
     switch (skillId) {
       case 'guard_block': {
         this.audio.play('perk');
-        const dur = sk.duration + (skLv - 1) * 0.25;
+        const dur = sk.duration + (skLv - 1) * 0.5;
         p.buffs.guardBlock = dur;
         const nearAng = this._getNearestEnemyAngle(400);
         p.buffs.guardAngle = nearAng !== null ? nearAng : p.facingAngle;
-        const mit = Math.round((this.derived.totalStats.str + this.derived.totalStats.vit) * (1 + (skLv - 1) * 0.2));
-        this.addFloatingText(p.x, p.y - 24, `🛡️ 가드! (-${mit})`, '#38bdf8');
+        const mit = Math.round((this.derived.totalStats.str + this.derived.totalStats.vit) * (0.45 + (skLv - 1) * 0.08));
+        this.addFloatingText(p.x, p.y - 24, `가드! (-${mit})`, '#38bdf8');
         break;
       }
       case 'power_slash': {
@@ -1584,8 +1685,254 @@ export class GameEngine {
         });
         break;
       }
+      case 'jolt': {
+        this.audio.play('magic');
+        this.projectiles.push({
+          fromPlayer: true,
+          shape: 'lightning_bolt',
+          x: p.x + Math.cos(angle) * 14,
+          y: p.y + Math.sin(angle) * 14,
+          vx: Math.cos(angle) * sk.speed,
+          vy: Math.sin(angle) * sk.speed,
+          radius: 6,
+          damage: Math.round(this.derived.magAtk * sk.scale * skillMult),
+          damageType: 'mag',
+          homing: true,
+          homingTurn: 14,
+          homingRange: 340,
+          color: '#38bdf8',
+          life: 1.4
+        });
+        break;
+      }
+      case 'electric_ball': {
+        this.audio.play('magic');
+        // Main orb is stronger than Jolt at same skill level; sub-jolts are weaker and depend ONLY on Electric Ball's own level!
+        const mainDmg = Math.round(this.derived.magAtk * sk.scale * skillMult);
+        const subDmg = Math.max(1, Math.round(this.derived.magAtk * sk.subScale * skillMult));
+        this.projectiles.push({
+          fromPlayer: true,
+          shape: 'electric_ball',
+          x: p.x + Math.cos(angle) * 16,
+          y: p.y + Math.sin(angle) * 16,
+          vx: Math.cos(angle) * sk.speed,
+          vy: Math.sin(angle) * sk.speed,
+          radius: 10, // Slightly smaller than player (radius 12)
+          damage: mainDmg,
+          subDamage: subDmg,
+          zapRadius: sk.zapRadius,
+          zapInterval: sk.zapInterval,
+          zapTimer: 0.14,
+          damageType: 'mag',
+          pierce: true,
+          hitIds: new Set(),
+          color: '#38bdf8',
+          life: 3.4
+        });
+        break;
+      }
+      case 'chain_lightning': {
+        this.audio.play('crit');
+        const maxChains = sk.maxChains + (skLv - 1);
+        const baseDmg = Math.round(this.derived.magAtk * sk.scale * skillMult);
+        const hitSet = new Set();
+        let curX = p.x;
+        let curY = p.y;
+        let chainsDone = 0;
+
+        for (let step = 0; step < maxChains; step++) {
+          const searchR = step === 0 ? 320 : sk.chainRange;
+          let bestE = null;
+          let bestD = searchR;
+          for (const en of this.world.enemies) {
+            if (en.dead || !en.revealed || hitSet.has(en.uid)) continue;
+            const d = Math.hypot(en.x - curX, en.y - curY);
+            if (d < bestD) { bestD = d; bestE = en; }
+          }
+          if (!bestE) break;
+          hitSet.add(bestE.uid);
+          chainsDone++;
+          this.lightningArcs.push({
+            x1: curX, y1: curY, x2: bestE.x, y2: bestE.y,
+            timer: 0.30, maxTimer: 0.30, color: '#7dd3fc'
+          });
+          const jumpDmg = Math.max(1, Math.round(baseDmg * Math.pow(0.9, step)));
+          this._damageEnemy(bestE, jumpDmg, 'mag', false, 0, 4);
+          for (let sp = 0; sp < 6; sp++) this.spawnParticle(bestE.x, bestE.y, sp % 2 === 0 ? '#fef08a' : '#38bdf8', 3, 0.32);
+          curX = bestE.x;
+          curY = bestE.y;
+        }
+
+        if (chainsDone === 0) {
+          // Strike nearest Goblin Camp Totem if no enemies nearby
+          let bestCamp = null;
+          let bestCD = 320;
+          for (const camp of this.world.goblinCamps || []) {
+            if (camp.destroyed) continue;
+            const d = Math.hypot(camp.x - p.x, camp.y - p.y);
+            if (d < bestCD) { bestCD = d; bestCamp = camp; }
+          }
+          if (bestCamp) {
+            this.lightningArcs.push({
+              x1: p.x, y1: p.y, x2: bestCamp.x, y2: bestCamp.y,
+              timer: 0.30, maxTimer: 0.30, color: '#7dd3fc'
+            });
+            this._damageGoblinCamp(bestCamp, baseDmg);
+          } else {
+            this.lightningArcs.push({
+              x1: p.x, y1: p.y,
+              x2: p.x + Math.cos(angle) * 180, y2: p.y + Math.sin(angle) * 180,
+              timer: 0.24, maxTimer: 0.24, color: '#7dd3fc'
+            });
+          }
+        }
+        break;
+      }
+      case 'thunder_beam': {
+        this.audio.play('crit');
+        const initialTarget = this._findNearestBeamTarget(sk.beamRange + 120);
+        const beamAngle = initialTarget ? Math.atan2(initialTarget.y - p.y, initialTarget.x - p.x) : angle;
+        const mpDrain = Math.max(4, sk.mpPerSec * (1 - (this.perkBonus.mpCostReduction || 0)));
+        p.channelBeam = {
+          slotIndex,
+          targetUid: initialTarget && initialTarget.uid ? initialTarget.uid : null,
+          targetCampId: initialTarget && !initialTarget.uid ? initialTarget.id : null,
+          angle: beamAngle,
+          endX: p.x + Math.cos(beamAngle) * sk.beamRange,
+          endY: p.y + Math.sin(beamAngle) * sk.beamRange,
+          range: sk.beamRange,
+          width: sk.beamWidth,
+          mpPerSec: mpDrain,
+          tickTimer: 0,
+          tickDamage: Math.max(1, Math.round(this.derived.magAtk * sk.tickScale * skillMult)),
+          sfxTimer: 0
+        };
+        this.addFloatingText(p.x, p.y - 26, '☄️ 천둥의 뇌광!', '#fef08a');
+        break;
+      }
     }
     this.onHudDirty?.();
+  }
+
+  _findNearestBeamTarget(maxDist = 460) {
+    const p = this.player;
+    let best = null;
+    let bestD = maxDist;
+    for (const e of this.world.enemies) {
+      if (e.dead || !e.revealed) continue;
+      const d = Math.hypot(e.x - p.x, e.y - p.y);
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    if (best) return best;
+    for (const camp of this.world.goblinCamps || []) {
+      if (camp.destroyed) continue;
+      const d = Math.hypot(camp.x - p.x, camp.y - p.y);
+      if (d < bestD) { bestD = d; best = camp; }
+    }
+    return best;
+  }
+
+  _distPointToSegment(px, py, x1, y1, x2, y2) {
+    const vx = x2 - x1;
+    const vy = y2 - y1;
+    const len2 = vx * vx + vy * vy;
+    if (len2 <= 0.0001) return Math.hypot(px - x1, py - y1);
+    let t = ((px - x1) * vx + (py - y1) * vy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    const cx = x1 + t * vx;
+    const cy = y1 + t * vy;
+    return Math.hypot(px - cx, py - cy);
+  }
+
+  _updateChannelBeam(dt) {
+    const p = this.player;
+    const beam = p.channelBeam;
+    if (!beam) return;
+
+    // Drain MP continuously until depleted
+    p.mp -= beam.mpPerSec * dt;
+    if (p.mp <= 0) {
+      p.mp = 0;
+      p.channelBeam = null;
+      this.onHudDirty?.();
+      return;
+    }
+
+    // Resolve current target; if dead/destroyed or out of range, auto-acquire next enemy!
+    let target = null;
+    if (beam.targetUid) {
+      const en = this.world.enemies.find((e) => e.uid === beam.targetUid && !e.dead && e.revealed);
+      if (en && Math.hypot(en.x - p.x, en.y - p.y) <= beam.range + 120) target = en;
+    } else if (beam.targetCampId) {
+      const cp = (this.world.goblinCamps || []).find((c) => c.id === beam.targetCampId && !c.destroyed);
+      if (cp && Math.hypot(cp.x - p.x, cp.y - p.y) <= beam.range + 120) target = cp;
+    }
+
+    if (!target) {
+      target = this._findNearestBeamTarget(beam.range + 120);
+      beam.targetUid = target && target.uid ? target.uid : null;
+      beam.targetCampId = target && !target.uid ? target.id : null;
+    }
+
+    if (target) {
+      beam.angle = Math.atan2(target.y - p.y, target.x - p.x);
+    }
+    p.facingAngle = beam.angle;
+    p.facingX = Math.cos(beam.angle) >= 0 ? 1 : -1;
+
+    // Ray-march beam to solid walls or max range
+    let actualRange = beam.range;
+    const steps = Math.ceil(beam.range / 14);
+    for (let s = 1; s <= steps; s++) {
+      const dist = (s / steps) * beam.range;
+      const rx = p.x + Math.cos(beam.angle) * dist;
+      const ry = p.y + Math.sin(beam.angle) * dist;
+      if (!isPositionWalkable(this.world, rx, ry, 2)) {
+        actualRange = dist;
+        break;
+      }
+    }
+    beam.endX = p.x + Math.cos(beam.angle) * actualRange;
+    beam.endY = p.y + Math.sin(beam.angle) * actualRange;
+
+    // Periodic crackle particles & sound
+    if (Math.random() < 0.7) {
+      const frac = Math.random();
+      this.spawnParticle(
+        p.x + (beam.endX - p.x) * frac,
+        p.y + (beam.endY - p.y) * frac,
+        Math.random() < 0.5 ? '#fef08a' : '#38bdf8',
+        3.5,
+        0.18
+      );
+    }
+    beam.sfxTimer -= dt;
+    if (beam.sfxTimer <= 0) {
+      beam.sfxTimer = 0.28;
+      this.audio.play('magic');
+    }
+
+    // Continuous piercing beam damage tick
+    beam.tickTimer -= dt;
+    if (beam.tickTimer <= 0) {
+      beam.tickTimer = 0.15;
+      const halfW = beam.width * 0.5;
+      for (const e of this.world.enemies) {
+        if (e.dead) continue;
+        const d = this._distPointToSegment(e.x, e.y, p.x, p.y, beam.endX, beam.endY);
+        if (d <= halfW + e.radius) {
+          this._damageEnemy(e, beam.tickDamage, 'mag', false, 0, 2);
+        }
+      }
+      for (const camp of this.world.goblinCamps || []) {
+        if (camp.destroyed) continue;
+        const d = this._distPointToSegment(camp.x, camp.y, p.x, p.y, beam.endX, beam.endY);
+        if (d <= halfW + 22) {
+          this._damageGoblinCamp(camp, beam.tickDamage);
+        }
+      }
+      this.camera.shake = Math.max(this.camera.shake, 1.8);
+    }
   }
 
   _meleeHitCheck(ox, oy, angle, range, arc, baseDamage, dmgType, isBasic = false, knockback = 10, singleTarget = false) {
@@ -1762,20 +2109,32 @@ export class GameEngine {
 
     if (this.perkBonus.killSpeedPct > 0) this.player.buffs.killHaste = 3.0;
 
-    // Monster EXP Level Cap check (e.g., Goblin Lv.10+, Goblin Archer Lv.15+, Goblin King Lv.50+)
-    const isExpCapped = e.expCapLevel && this.player.level >= e.expCapLevel;
-    const expGain = isExpCapped ? 0 : Math.round(e.exp * (1 + (this.perkBonus.stageExpPct || 0)));
+    // Gradual EXP scaling based on player level vs monster level:
+    // Diff <= 0 -> 100%, Diff 1..9 -> -10% per level diff, Diff >= 10 -> always 1 EXP!
+    const monLv = e.level || 1;
+    const levelDiff = this.player.level - monLv;
+    const rawExp = e.exp * (1 + (this.perkBonus.stageExpPct || 0));
+    let expGain;
+    if (levelDiff <= 0) {
+      expGain = Math.max(1, Math.round(rawExp));
+    } else if (levelDiff >= 10) {
+      expGain = 1;
+    } else {
+      expGain = Math.max(1, Math.round(rawExp * ((10 - levelDiff) / 10)));
+    }
+
     const [gMin, gMax] = e.gold;
     const rawGold = gMin + Math.floor(Math.random() * (gMax - gMin + 1));
     const goldGain = Math.round(rawGold * (1 + (this.perkBonus.goldGainPct || 0)));
 
     this.player.gold += goldGain;
-    if (expGain > 0) {
-      this._gainStageExp(expGain);
-      this.addFloatingText(e.x, e.y - 24, `+${expGain} EXP  +${goldGain}G`, '#fde047');
-    } else {
-      this.addFloatingText(e.x, e.y - 24, `EXP 없음(Lv.${e.expCapLevel}↑)  +${goldGain}G`, '#cbd5e1');
-    }
+    this._gainStageExp(expGain);
+    this.addFloatingText(
+      e.x,
+      e.y - 24,
+      `+${expGain} EXP  +${goldGain}G`,
+      levelDiff >= 10 ? '#cbd5e1' : '#fde047'
+    );
 
     // No equipment drops from monsters — only Gold & occasional Potions (buy weapons at Blacksmith!)
     const effectiveDrop = e.dropChance + (this.perkBonus.dropRatePct || 0);
@@ -1789,16 +2148,97 @@ export class GameEngine {
     }
 
     if (e.isBoss) {
-      this.active = false;
-      this.audio.play('victory');
-      this.onStageVictory?.({
-        stage: this.stage,
-        playerLevel: this.player.level,
-        kills: this.player.kills,
-        elapsedTime: Math.round(this.elapsedTime)
-      });
+      this._handleBossDefeated(e, true);
+    } else {
+      this._checkStageClearCondition();
     }
     this.onHudDirty?.();
+  }
+
+  _countRemainingStage1Goblins() {
+    if (!this.world || !this.world.enemies) return 0;
+    let cnt = 0;
+    for (const e of this.world.enemies) {
+      if (!e.dead) cnt++;
+    }
+    return cnt;
+  }
+
+  _handleBossDefeated(boss, killedByPlayer = true) {
+    if (!this.world || this.world.bossDefeated) return;
+    this.world.bossDefeated = true;
+
+    if (boss.typeId === 'goblin_king') {
+      this.world.bossAscensionDone = false;
+      this.bossAscensions.push({
+        sprite: boss.sprite,
+        x: boss.x,
+        y: boss.y,
+        startY: boss.y,
+        timer: 3.4,
+        maxTimer: 3.4,
+        swayPhase: 0
+      });
+      this.audio.play('levelUp');
+      this.onToast?.(
+        killedByPlayer
+          ? '👑 고블린 킹을 처치했습니다! 고블린 킹의 영혼이 승천하고 있습니다...'
+          : '👑 고블린 킹이 쓰러졌습니다! 고블린 킹의 영혼이 승천하고 있습니다...'
+      );
+    } else {
+      this.world.bossAscensionDone = true;
+      this._checkStageClearCondition();
+    }
+    this.onHudDirty?.();
+  }
+
+  _updateBossAscensions(dt) {
+    if (!this.bossAscensions || this.bossAscensions.length === 0) return;
+    for (let i = this.bossAscensions.length - 1; i >= 0; i--) {
+      const a = this.bossAscensions[i];
+      a.timer -= dt;
+      a.y -= 34 * dt;
+      a.swayPhase += dt * 3.5;
+      if (Math.random() < 0.45) {
+        this.spawnParticle(
+          a.x + (Math.random() - 0.5) * 32,
+          a.y + (Math.random() - 0.5) * 24,
+          Math.random() < 0.5 ? '#fde047' : '#cbd5e1',
+          3,
+          0.55
+        );
+      }
+      if (a.timer <= 0) {
+        this.bossAscensions.splice(i, 1);
+        if (this.world) {
+          this.world.bossAscensionDone = true;
+          if (this.stage.mapType === 'open_kingdom') {
+            const rem = this._countRemainingStage1Goblins();
+            if (rem > 0) {
+              this.onToast?.(`✨ 고블린 킹의 영혼이 승천했습니다! 남은 고블린 ${rem}마리를 모두 토벌하면 스테이지가 클리어됩니다!`);
+            }
+          }
+          this._checkStageClearCondition();
+          this.onHudDirty?.();
+        }
+      }
+    }
+  }
+
+  _checkStageClearCondition() {
+    if (!this.active || !this.world || !this.world.bossDefeated || !this.world.bossAscensionDone) return;
+    if (this.stage.mapType === 'open_kingdom') {
+      // Stage 1 requires BOTH Goblin King spirit ascension AND all goblins defeated!
+      if (this._countRemainingStage1Goblins() > 0) return;
+    }
+    this.active = false;
+    this.audio.play('victory');
+    this.onStageVictory?.({
+      stage: this.stage,
+      playerLevel: this.player.level,
+      kills: this.player.kills,
+      elapsedTime: Math.round(this.elapsedTime)
+    });
   }
 
   _gainStageExp(amount) {
@@ -1827,7 +2267,7 @@ export class GameEngine {
     }
   }
 
-  _damagePlayer(rawDamage, dmgType = 'phys', enemyAccuracy = 20) {
+  _damagePlayer(rawDamage, dmgType = 'phys', enemyAccuracy = 20, sourcePos = null) {
     const p = this.player;
     if (p.invulnTimer > 0) return;
 
@@ -1859,18 +2299,30 @@ export class GameEngine {
     let dmg = dmgType === 'phys' ? rawDamage - this.derived.defense * 0.55 : rawDamage - this.derived.defense * 0.25;
     dmg *= 1 - (this.perkBonus.damageTakenReduction || 0);
 
-    // Active Guard skill: reduces incoming damage by [STR + VIT] (scales with Guard level!)
+    // Directional Active Guard barrier:
+    // Only mitigates attacks coming within the front barrier arc (~±45°).
+    // Fast/flanking enemies out-maneuver the slow-turning barrier and hit unguarded!
     let guardedBy = 0;
     if (p.buffs.guardBlock > 0) {
-      const guardLv = (p.skillLevels && p.skillLevels.guard_block) || 1;
-      guardedBy = Math.round((this.derived.totalStats.str + this.derived.totalStats.vit) * (1 + (guardLv - 1) * 0.2));
-      dmg -= guardedBy;
-      for (let i = 0; i < 8; i++) this.spawnParticle(p.x + Math.cos(p.buffs.guardAngle) * 18, p.y + Math.sin(p.buffs.guardAngle) * 18, '#38bdf8', 3, 0.35);
-      if (dmg <= 0) {
-        p.invulnTimer = 0.22;
-        this.audio.play('perk');
-        this.addFloatingText(p.x, p.y - 22, '🛡️ 완벽 가드!', '#38bdf8');
-        return;
+      let inGuardArc = true;
+      if (sourcePos && Math.hypot(sourcePos.x - p.x, sourcePos.y - p.y) > 4) {
+        const atkAng = Math.atan2(sourcePos.y - p.y, sourcePos.x - p.x);
+        let diff = atkAng - (p.buffs.guardAngle || 0);
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        inGuardArc = Math.abs(diff) <= 0.80;
+      }
+      if (inGuardArc) {
+        const guardLv = (p.skillLevels && p.skillLevels.guard_block) || 1;
+        guardedBy = Math.round((this.derived.totalStats.str + this.derived.totalStats.vit) * (0.45 + (guardLv - 1) * 0.08));
+        dmg -= guardedBy;
+        for (let i = 0; i < 8; i++) this.spawnParticle(p.x + Math.cos(p.buffs.guardAngle) * 18, p.y + Math.sin(p.buffs.guardAngle) * 18, '#38bdf8', 3, 0.35);
+        if (dmg <= 0) {
+          p.invulnTimer = 0.22;
+          this.audio.play('perk');
+          this.addFloatingText(p.x, p.y - 22, '완벽 가드!', '#38bdf8');
+          return;
+        }
       }
     }
 
@@ -1881,7 +2333,7 @@ export class GameEngine {
     p.invulnTimer = 0.28;
     this.camera.shake = guardedBy > 0 ? 3 : 6;
     this.audio.play(guardedBy > 0 ? 'perk' : 'hurt');
-    this.addFloatingText(p.x, p.y - 20, guardedBy > 0 ? `🛡️ -${dmg}` : `-${dmg}`, guardedBy > 0 ? '#60a5fa' : '#ef4444');
+    this.addFloatingText(p.x, p.y - 20, guardedBy > 0 ? `가드 -${dmg}` : `-${dmg}`, guardedBy > 0 ? '#60a5fa' : '#ef4444');
 
     if (p.hp <= 0) {
       p.hp = 0;
@@ -1963,7 +2415,7 @@ export class GameEngine {
         // Hit check along the dash path (once per target per dash)
         if (!da.hitPlayer && Math.hypot(p.x - e.x, p.y - e.y) <= e.radius + p.radius + 10) {
           da.hitPlayer = true;
-          this._damagePlayer(da.damage, 'phys', e.accuracy);
+          this._damagePlayer(da.damage, 'phys', e.accuracy, { x: e.x, y: e.y });
         }
         for (const ally of this.world.allies || []) {
           if (!ally.dead && !da.hitAllies.has(ally.uid) && Math.hypot(ally.x - e.x, ally.y - e.y) <= e.radius + ally.radius + 8) {
@@ -1988,7 +2440,7 @@ export class GameEngine {
           const tg = e.telegraph;
           e.telegraph = null;
           if (Math.hypot(p.x - tg.x, p.y - tg.y) <= tg.radius + p.radius) {
-            this._damagePlayer(tg.damage, tg.dmgType, e.accuracy + 6);
+            this._damagePlayer(tg.damage, tg.dmgType, e.accuracy + 6, { x: e.x, y: e.y });
           }
           this.slashes.push({ x: tg.x, y: tg.y, angle: 0, range: tg.radius, arc: Math.PI * 2, color: '#ef4444', timer: 0.25, maxTimer: 0.25 });
           this.camera.shake = Math.max(this.camera.shake, 7);
@@ -2046,7 +2498,7 @@ export class GameEngine {
               this.slashes.push({ x: aw.x, y: aw.y, angle: 0, range: aw.radius, arc: Math.PI * 2, color: '#ef4444', timer: 0.16, maxTimer: 0.16 });
             }
             if (Math.hypot(p.x - aw.x, p.y - aw.y) <= aw.radius + p.radius) {
-              this._damagePlayer(aw.damage, aw.dmgType, e.accuracy);
+              this._damagePlayer(aw.damage, aw.dmgType, e.accuracy, { x: e.x, y: e.y });
             }
             // Also hit allied guards inside strike zone
             for (const ally of this.world.allies || []) {
@@ -2350,7 +2802,7 @@ export class GameEngine {
 
           // Check forward thrust hit against player or allied guards
           if (Math.hypot(p.x - tipX, p.y - tipY) <= 22 + p.radius) {
-            this._damagePlayer(e.physAtk, 'phys', e.accuracy);
+            this._damagePlayer(e.physAtk, 'phys', e.accuracy, { x: e.x, y: e.y });
           }
           for (const ally of this.world.allies || []) {
             if (!ally.dead && Math.hypot(ally.x - tipX, ally.y - tipY) <= 22 + ally.radius) {
@@ -2454,7 +2906,7 @@ export class GameEngine {
 
       if (pr.homing && pr.fromPlayer) {
         let best = null;
-        let bestD = 260;
+        let bestD = pr.homingRange || 260;
         for (const e of this.world.enemies) {
           if (e.dead || !e.revealed) continue;
           const d = Math.hypot(e.x - pr.x, e.y - pr.y);
@@ -2463,8 +2915,50 @@ export class GameEngine {
         if (best) {
           const spd = Math.hypot(pr.vx, pr.vy);
           const ang = Math.atan2(best.y - pr.y, best.x - pr.x);
-          pr.vx += (Math.cos(ang) * spd - pr.vx) * Math.min(1, dt * 6);
-          pr.vy += (Math.sin(ang) * spd - pr.vy) * Math.min(1, dt * 6);
+          const turn = pr.homingTurn || 6;
+          pr.vx += (Math.cos(ang) * spd - pr.vx) * Math.min(1, dt * turn);
+          pr.vy += (Math.sin(ang) * spd - pr.vy) * Math.min(1, dt * turn);
+        }
+      }
+
+      // 2단계 일렉트릭볼: 직선 비행 중 지근거리 적들에게 작은 전격탄을 주기적으로 발사! (같은 적에게 반복 발사 가능)
+      if (pr.shape === 'electric_ball' && pr.fromPlayer) {
+        pr.zapTimer -= dt;
+        if (pr.zapTimer <= 0) {
+          pr.zapTimer = pr.zapInterval || 0.42;
+          const nearby = [];
+          for (const e of this.world.enemies) {
+            if (e.dead || !e.revealed) continue;
+            const d = Math.hypot(e.x - pr.x, e.y - pr.y);
+            if (d <= (pr.zapRadius || 118) + e.radius) {
+              nearby.push({ e, d });
+            }
+          }
+          nearby.sort((a, b) => a.d - b.d);
+          const zaps = nearby.slice(0, 2);
+          for (const item of zaps) {
+            const ang = Math.atan2(item.e.y - pr.y, item.e.x - pr.x);
+            const zSpd = 480;
+            this.projectiles.push({
+              fromPlayer: true,
+              shape: 'lightning_bolt',
+              x: pr.x,
+              y: pr.y,
+              vx: Math.cos(ang) * zSpd,
+              vy: Math.sin(ang) * zSpd,
+              radius: 4,
+              damage: pr.subDamage,
+              damageType: 'mag',
+              homing: true,
+              homingTurn: 16,
+              homingRange: 200,
+              color: '#fef08a',
+              life: 0.65
+            });
+          }
+          if (zaps.length > 0) {
+            this.spawnParticle(pr.x, pr.y, '#fef08a', 3, 0.2);
+          }
         }
       }
 
@@ -2503,7 +2997,7 @@ export class GameEngine {
         let hit = false;
         if (Math.hypot(p.x - pr.x, p.y - pr.y) <= p.radius + pr.radius) {
           if (pr.aoeRadius) this._explodeProjectile(pr);
-          else this._damagePlayer(pr.damage, pr.damageType, pr.accuracy || 24);
+          else this._damagePlayer(pr.damage, pr.damageType, pr.accuracy || 24, { x: pr.x - pr.vx * 0.05, y: pr.y - pr.vy * 0.05 });
           hit = true;
         }
         if (!hit) {
@@ -2538,7 +3032,7 @@ export class GameEngine {
       }
     } else {
       if (Math.hypot(this.player.x - pr.x, this.player.y - pr.y) <= pr.aoeRadius + this.player.radius) {
-        this._damagePlayer(pr.damage, pr.damageType, pr.accuracy || 24);
+        this._damagePlayer(pr.damage, pr.damageType, pr.accuracy || 24, { x: pr.x, y: pr.y });
       }
     }
   }
@@ -2547,6 +3041,10 @@ export class GameEngine {
     for (let i = this.slashes.length - 1; i >= 0; i--) {
       this.slashes[i].timer -= dt;
       if (this.slashes[i].timer <= 0) this.slashes.splice(i, 1);
+    }
+    for (let i = this.lightningArcs.length - 1; i >= 0; i--) {
+      this.lightningArcs[i].timer -= dt;
+      if (this.lightningArcs[i].timer <= 0) this.lightningArcs.splice(i, 1);
     }
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const pt = this.particles[i];

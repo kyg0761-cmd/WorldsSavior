@@ -40,7 +40,7 @@ export const STAT_META = {
     short: '강인',
     icon: '❤️',
     color: '#ec4899',
-    desc: '최대 HP와 기본 방어력을 높입니다.'
+    desc: '최대 HP, 기본 방어력, 마을/성채 회복 속도를 높입니다.'
   },
   per: {
     key: 'per',
@@ -92,6 +92,7 @@ export function computeDerivedStats(player, perkBonus) {
   let eqPhys = 0;
   let eqMag = 0;
   let eqDef = 0;
+  let eqEva = 0;
   let eqHp = 0;
   let eqMp = 0;
   let weaponType = 'sword';
@@ -105,6 +106,7 @@ export function computeDerivedStats(player, perkBonus) {
     if (item.physAtk) eqPhys += Math.round(item.physAtk * enhanceMult);
     if (item.magAtk) eqMag += Math.round(item.magAtk * enhanceMult);
     if (item.defense) eqDef += Math.round(item.defense * enhanceMult);
+    if (item.evasion) eqEva += Math.round(item.evasion * enhanceMult);
     if (item.hp) eqHp += Math.round(item.hp * enhanceMult);
     if (item.mp) eqMp += Math.round(item.mp * enhanceMult);
     if (item.weaponType) weaponType = item.weaponType;
@@ -203,7 +205,7 @@ export function computeDerivedStats(player, perkBonus) {
   const parryBonus = parryLv > 0 ? total.dex * (0.8 + (parryLv - 1) * 0.35) : 0;
   const fleetEvade = fleetLv > 0 ? total.agi * (0.5 + (fleetLv - 1) * 0.25) : 0;
   const smokeEvade = buffs.smokeStep > 0 ? 18 : 0;
-  const evasion = 5 + total.agi * 1.2 + total.per * 0.6 + parryBonus + fleetEvade + smokeEvade + (perkBonus.evasionFlat || 0);
+  const evasion = 5 + total.agi * 1.2 + total.per * 0.6 + eqEva + parryBonus + fleetEvade + smokeEvade + (perkBonus.evasionFlat || 0);
 
   let maxHp = 50 + total.vit * 10 + (player.level - 1) * 5 + eqHp;
   maxHp += total.mag * (perkBonus.magToHpRatio || 0);
@@ -220,7 +222,7 @@ export function computeDerivedStats(player, perkBonus) {
 
   let critChance = 5 + total.dex * 0.35 + total.per * 0.25 + (perkBonus.critChanceFlat || 0);
   if (keenLv > 0 && weaponType === 'sword') critChance += 6 + (keenLv - 1) * 3;
-  if (eagleLv > 0) critChance += total.per * (0.45 + (eagleLv - 1) * 0.2);
+  if (eagleLv > 0 && weaponType === 'bow') critChance += total.per * (0.45 + (eagleLv - 1) * 0.2);
   if (buffs.hawkEye > 0) critChance += 15;
   if (riposteLv > 0 && buffs.riposte > 0) critChance = 100;
   critChance = Math.min(100, critChance);
@@ -229,6 +231,7 @@ export function computeDerivedStats(player, perkBonus) {
   let mpRegen = (2.2 + total.mag * 0.14) * (1 + (perkBonus.mpRegenPct || 0));
   if (manaResLv > 0) mpRegen *= 1 + (0.30 + (manaResLv - 1) * 0.15);
   const hpRegen = 0.45 + total.vit * 0.05;
+  const safeHealPctPerSec = Math.min(0.5, 0.035 + total.vit * 0.008);
   const passiveSkillDmgPct = manaResLv > 0 ? 0.12 + (manaResLv - 1) * 0.06 : 0;
 
   return {
@@ -251,6 +254,7 @@ export function computeDerivedStats(player, perkBonus) {
     critChance: Number(critChance.toFixed(1)),
     critMult: Number(critMult.toFixed(2)),
     mpRegen,
-    hpRegen
+    hpRegen,
+    safeHealPctPerSec
   };
 }

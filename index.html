@@ -32,7 +32,7 @@
       <div class="hub-container">
         <header class="hub-header">
           <div class="hub-title-block">
-            <div class="hub-badge">OPEN-FIELD ACTION ROGUELIKE RPG · v1.1.19</div>
+            <div class="hub-badge">OPEN-FIELD ACTION ROGUELIKE RPG · v1.1.20</div>
             <h1 class="hub-title">WORLDS SAVIOR</h1>
             <p class="hub-subtitle">무너지는 세계들을 구원하고 영혼의 힘을 쌓아가세요</p>
           </div>
@@ -51,6 +51,7 @@
             </div>
             <div class="account-actions">
               <button id="btn-open-perks" class="btn btn-soul">✦ 영혼력 퍽트리</button>
+              <button id="btn-open-skill-tree" class="btn btn-secondary">📜 스킬트리</button>
               <button id="btn-open-save-modal" class="btn btn-ghost">⚙ 데이터</button>
             </div>
           </div>
@@ -70,7 +71,7 @@
         <main class="stage-grid" id="stage-list"></main>
 
         <footer class="hub-footer">
-          <span>조작: [모바일] 왼손 이동 · 오른손 공격/스킬/물약 &nbsp;|&nbsp; [PC] WASD 이동 · Space/J/클릭 공격 · 1~4 스킬 · Q 물약 · E 상호작용 · C 캐릭터 &nbsp;|&nbsp; v1.1.19</span>
+          <span>조작: [모바일] 왼손 이동 · 오른손 공격/스킬/물약 &nbsp;|&nbsp; [PC] WASD 이동 · Space/J/클릭 공격 · 1~4 스킬 · Q 물약 · E 상호작용 · C 캐릭터 &nbsp;|&nbsp; v1.1.20</span>
         </footer>
       </div>
     </section>
@@ -145,7 +146,8 @@
         <button id="btn-interact" class="btn-interact">⚡ [E] 상호작용</button>
       </div>
 
-      <!-- Toast Notifications -->
+      <!-- Zone Transition Single-Slot Text & Side Event Feed (Transparent, Non-Blocking) -->
+      <div id="zone-toast-slot" class="zone-toast-slot"></div>
       <div id="toast-container" class="toast-container"></div>
 
       <!-- Touch Controls Overlay (Landscape Action Layout) -->
@@ -247,6 +249,20 @@
       </div>
     </div>
 
+    <!-- Modal: Skill Tree Preview (Accessible from Lobby & In-Game) -->
+    <div id="modal-skill-tree" class="modal-backdrop hidden">
+      <div class="modal-window modal-xl">
+        <div class="modal-header">
+          <div class="perk-header-title">
+            <h2>📜 스킬 테크트리 도감</h2>
+            <span class="muted-text">선행 스킬을 습득하면 상위 단계 스킬이 레벨업 보너스 카드 풀에 해금됩니다</span>
+          </div>
+          <button class="btn-close" data-close="modal-skill-tree">✕</button>
+        </div>
+        <div id="skill-tree-body" class="modal-body"></div>
+      </div>
+    </div>
+
     <!-- Modal: Camp / Shop / Blacksmith -->
     <div id="modal-camp" class="modal-backdrop hidden">
       <div class="modal-window modal-wide">
@@ -269,7 +285,7 @@
     <div id="modal-pause" class="modal-backdrop hidden">
       <div class="modal-window modal-sm">
         <div class="modal-header">
-          <h2>일시정지 <small class="muted-text">v1.1.19</small></h2>
+          <h2>일시정지 <small class="muted-text">v1.1.20</small></h2>
           <button class="btn-close" data-close="modal-pause">✕</button>
         </div>
         <div class="modal-body pause-body">

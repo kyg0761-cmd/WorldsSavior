@@ -519,7 +519,7 @@ export class Renderer {
         ctx.fillStyle = e.isBoss ? '#fca5a5' : '#fde047';
         ctx.font = 'bold 11px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(e.name, e.x, e.y - size / 2 - 10);
+        ctx.fillText(`Lv.${e.level || 1} ${e.name}`, e.x, e.y - size / 2 - 10);
       } else if (e.raidMode) {
         // Raider badge!
         ctx.fillStyle = '#fb923c';
@@ -555,32 +555,175 @@ export class Renderer {
     this._drawSprite(ctx, 'player', p.x, p.y, 36, p.facingX);
     ctx.restore();
 
-    // Active Guard Shield facing the nearest enemy!
+    // Active Guard Directional Barrier (arched energy wall only — no shield icon!)
     if (p.buffs.guardBlock > 0) {
       const ga = p.buffs.guardAngle || 0;
-      const sx = p.x + Math.cos(ga) * 23;
-      const sy = p.y + Math.sin(ga) * 23;
       ctx.save();
-      // Glowing directional shield barrier arc
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+      // Soft outer barrier glow
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.38)';
+      ctx.lineWidth = 9;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 24, ga - 0.72, ga + 0.72);
+      ctx.stroke();
+      // Main arched barrier wall
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.95)';
       ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.arc(p.x, p.y, 24, ga - 0.72, ga + 0.72);
       ctx.stroke();
-
-      // Shield emblem positioned toward the nearest enemy
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      // Crisp bright inner edge
+      ctx.strokeStyle = 'rgba(240, 249, 255, 0.92)';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(sx, sy, 12, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 1.8;
+      ctx.arc(p.x, p.y, 25.5, ga - 0.65, ga + 0.65);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 11.5. Goblin King Spirit Ascension (semi-transparent gray ghost + golden halo ring floating skyward!)
+    for (const asc of engine.bossAscensions || []) {
+      const prog = 1 - asc.timer / asc.maxTimer; // 0 -> 1
+      const alpha = Math.max(0, Math.min(0.68, (1 - prog * 0.85) * 0.72));
+      const sx = asc.x + Math.sin(asc.swayPhase) * 6;
+      const sy = asc.y;
+      ctx.save();
+      // Ethereal ascending light column
+      const colGrad = ctx.createLinearGradient(sx, sy + 40, sx, sy - 65);
+      colGrad.addColorStop(0, 'rgba(226, 232, 240, 0)');
+      colGrad.addColorStop(0.5, `rgba(226, 232, 240, ${alpha * 0.35})`);
+      colGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+      ctx.fillStyle = colGrad;
+      ctx.fillRect(sx - 28, sy - 65, 56, 105);
+
+      // Semi-transparent grayscale Goblin King sprite
+      ctx.globalAlpha = alpha;
+      try { ctx.filter = 'grayscale(100%) brightness(1.35) contrast(0.9)'; } catch {}
+      this._drawSprite(ctx, asc.sprite, sx, sy, 64, 1);
+      try { ctx.filter = 'none'; } catch {}
+
+      // Glowing Halo Ring floating above the Goblin King's head!
+      const haloY = sy - 38 + Math.sin(asc.swayPhase * 1.4) * 2;
+      ctx.globalAlpha = Math.min(0.95, alpha * 1.45);
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.55)';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.ellipse(sx, haloY, 17, 5.5, 0, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.font = '15px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('🛡️', sx, sy + 1);
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(sx, haloY, 17, 5.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(sx, haloY, 15.5, 4.5, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 11.6. 4-Tier Lightning Beam (천둥의 뇌광: thick continuous fantasy thunder laser!)
+    if (p.channelBeam) {
+      const bm = p.channelBeam;
+      const pulse = Math.sin(this.time * 42) * 3.5;
+      const dx = bm.endX - p.x;
+      const dy = bm.endY - p.y;
+      const len = Math.hypot(dx, dy);
+      const ang = Math.atan2(dy, dx);
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      // Wide outer cyan thunder aura
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.38)';
+      ctx.lineWidth = bm.width + 10 + pulse;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(bm.endX, bm.endY);
+      ctx.stroke();
+
+      // Thick main beam body
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
+      ctx.lineWidth = bm.width * 0.65 + pulse * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(bm.endX, bm.endY);
+      ctx.stroke();
+
+      // Blinding white-yellow core
+      ctx.strokeStyle = '#fef9c3';
+      ctx.lineWidth = Math.max(4, bm.width * 0.28);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(bm.endX, bm.endY);
+      ctx.stroke();
+
+      // Crackling jagged lightning helix along the beam
+      const segs = Math.max(4, Math.floor(len / 24));
+      const perpX = -Math.sin(ang);
+      const perpY = Math.cos(ang);
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      for (let s = 1; s < segs; s++) {
+        const t = s / segs;
+        const jit = (Math.sin(this.time * 55 + s * 2.7) * 0.65 + (Math.random() - 0.5) * 0.7) * (bm.width * 0.55);
+        ctx.lineTo(p.x + dx * t + perpX * jit, p.y + dy * t + perpY * jit);
+      }
+      ctx.lineTo(bm.endX, bm.endY);
+      ctx.stroke();
+
+      // Origin & impact flares
+      for (const [fx, fy, r] of [[p.x + Math.cos(ang) * 14, p.y + Math.sin(ang) * 14, 14], [bm.endX, bm.endY, 17]]) {
+        const g = ctx.createRadialGradient(fx, fy, 2, fx, fy, r + pulse * 0.5);
+        g.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+        g.addColorStop(0.5, 'rgba(56, 189, 248, 0.7)');
+        g.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(fx, fy, r + pulse * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 11.7. Chain Lightning Jagged Arcs
+    for (const arc of engine.lightningArcs || []) {
+      const alpha = Math.max(0, arc.timer / arc.maxTimer);
+      const dx = arc.x2 - arc.x1;
+      const dy = arc.y2 - arc.y1;
+      const len = Math.hypot(dx, dy);
+      const segs = Math.max(3, Math.floor(len / 22));
+      const perpX = len > 0 ? -dy / len : 0;
+      const perpY = len > 0 ? dx / len : 0;
+      const pts = [{ x: arc.x1, y: arc.y1 }];
+      for (let s = 1; s < segs; s++) {
+        const t = s / segs;
+        const off = (Math.random() - 0.5) * 18;
+        pts.push({ x: arc.x1 + dx * t + perpX * off, y: arc.y1 + dy * t + perpY * off });
+      }
+      pts.push({ x: arc.x2, y: arc.y2 });
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = arc.color || '#38bdf8';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -628,6 +771,84 @@ export class Renderer {
         ctx.moveTo(-4, 10);
         ctx.lineTo(-22, 12);
         ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+      if (pr.shape === 'lightning_bolt') {
+        // 1단계 졸트 & 일렉트릭볼 전격탄: 날카로운 지그재그 번개 투사체
+        const ang = Math.atan2(pr.vy, pr.vx);
+        const len = pr.radius * 3.1;
+        ctx.save();
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(ang);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = pr.color || '#38bdf8';
+        ctx.lineWidth = pr.radius * 0.9;
+        ctx.beginPath();
+        ctx.moveTo(-len * 0.6, 0);
+        ctx.lineTo(-len * 0.2, -3.5);
+        ctx.lineTo(len * 0.15, 3.5);
+        ctx.lineTo(len * 0.6, 0);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-len * 0.5, 0);
+        ctx.lineTo(-len * 0.2, -2.5);
+        ctx.lineTo(len * 0.15, 2.5);
+        ctx.lineTo(len * 0.55, 0);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+      if (pr.shape === 'electric_ball') {
+        // 2단계 일렉트릭볼: 플레이어보다 살짝 작은 거대한 전격 구체 + 주변 방전 아크!
+        const pulse = Math.sin(this.time * 24) * 1.4;
+        ctx.save();
+        // Faint zap range ring
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, pr.zapRadius || 118, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Outer electric glow
+        const grad = ctx.createRadialGradient(pr.x, pr.y, 2, pr.x, pr.y, pr.radius + 9 + pulse);
+        grad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+        grad.addColorStop(0.42, 'rgba(56, 189, 248, 0.92)');
+        grad.addColorStop(0.75, 'rgba(37, 99, 235, 0.45)');
+        grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, pr.radius + 9 + pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Main solid electric sphere
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, pr.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fef9c3';
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, pr.radius * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crackling sparks orbiting the orb
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.6;
+        for (let k = 0; k < 3; k++) {
+          const a0 = this.time * 9 + (k * Math.PI * 2) / 3;
+          const r1 = pr.radius + 2;
+          const r2 = pr.radius + 6;
+          ctx.beginPath();
+          ctx.moveTo(pr.x + Math.cos(a0) * r1, pr.y + Math.sin(a0) * r1);
+          ctx.lineTo(pr.x + Math.cos(a0 + 0.35) * r2, pr.y + Math.sin(a0 + 0.35) * r2);
+          ctx.lineTo(pr.x + Math.cos(a0 + 0.7) * r1, pr.y + Math.sin(a0 + 0.7) * r1);
+          ctx.stroke();
+        }
         ctx.restore();
         continue;
       }
@@ -765,13 +986,15 @@ export class Renderer {
       ctx.fillRect(cx - 2.5, cy - 2.5, 5, 5);
     }
 
-    // Active Raiding Goblin Squads (tiny moving red dots!)
+    // Active Raiding Goblin Squads (and ALL remaining goblins once Goblin King is defeated so clearing the map is effortless!)
     for (const e of world.enemies) {
-      if (e.dead || !e.raidMode) continue;
+      if (e.dead) continue;
+      if (!e.raidMode && !world.bossDefeated) continue;
       const ex = (e.x / TILE_SIZE) * sx;
       const ey = (e.y / TILE_SIZE) * sy;
-      ctx.fillStyle = '#ef4444';
-      ctx.fillRect(ex - 1, ey - 1, 2.5, 2.5);
+      ctx.fillStyle = e.isBoss ? '#facc15' : '#ef4444';
+      const sz = e.isBoss ? 4.5 : 2.5;
+      ctx.fillRect(ex - sz / 2, ey - sz / 2, sz, sz);
     }
 
     // Explored chests
@@ -783,13 +1006,16 @@ export class Renderer {
       ctx.fillRect((c.x / TILE_SIZE) * sx - 1, (c.y / TILE_SIZE) * sy - 1, 2.5, 2.5);
     }
 
-    // Boss / Goblin Colony beacon
-    const bx = (world.bossPos.x / TILE_SIZE) * sx;
-    const by = (world.bossPos.y / TILE_SIZE) * sy;
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath();
-    ctx.arc(bx, by, 4, 0, Math.PI * 2);
-    ctx.fill();
+    // Boss / Goblin Colony beacon (tracks Goblin King's live position while alive!)
+    if (!world.bossDefeated) {
+      const liveBoss = world.enemies.find((e) => !e.dead && e.isBoss);
+      const bx = ((liveBoss ? liveBoss.x : world.bossPos.x) / TILE_SIZE) * sx;
+      const by = ((liveBoss ? liveBoss.y : world.bossPos.y) / TILE_SIZE) * sy;
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(bx, by, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Player dot
     const px = (engine.player.x / TILE_SIZE) * sx;

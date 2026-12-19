@@ -1,7 +1,7 @@
 import { STAT_KEYS, STAT_META, getAccountExpForNextLevel } from '../data/stats.js';
 import { STAGES } from '../data/stages.js';
 import { PERK_CLASSES, PERKS, canUpgradePerk } from '../data/perks.js';
-import { SKILLS, getUnlockedNextSkills } from '../data/skills.js';
+import { SKILLS, SKILL_TREE_GROUPS, WEAPON_REQ_LABELS, getUnlockedNextSkills, getSkillReqLabel } from '../data/skills.js';
 import { EQUIP_SLOTS, BLACKSMITH_WEAPONS, createBlacksmithItem, getEnhanceCost } from '../data/items.js';
 import { formatCardDeltas } from '../data/cards.js';
 
@@ -15,6 +15,7 @@ export class UIManager {
     this.perkView = { x: 0, y: 0, zoom: 0.85, initialized: false };
     this._perkLayoutCache = null;
     this._perkInteractionsBound = false;
+    this._zoneToastTimer = null;
     this._bindStaticButtons();
   }
 
@@ -26,6 +27,7 @@ export class UIManager {
 
     // Hub buttons
     document.getElementById('btn-open-perks')?.addEventListener('click', () => this.openPerkModal());
+    document.getElementById('btn-open-skill-tree')?.addEventListener('click', () => this.openSkillTreeModal());
     document.getElementById('btn-open-save-modal')?.addEventListener('click', () => this.openSaveModal());
     document.getElementById('btn-resume-run')?.addEventListener('click', () => this.app.resumeSavedRun());
     document.getElementById('btn-abandon-run')?.addEventListener('click', () => {
@@ -165,9 +167,31 @@ export class UIManager {
     return false;
   }
 
-  showToast(message) {
+  showToast(message, type = 'event') {
+    if (type === 'zone') {
+      // Single-slot top-center transparent text: replaces previous zone notification immediately in-place!
+      const slot = document.getElementById('zone-toast-slot');
+      if (!slot) return;
+      if (this._zoneToastTimer) clearTimeout(this._zoneToastTimer);
+      slot.classList.remove('fade-out');
+      slot.textContent = message;
+      slot.classList.add('visible');
+      this._zoneToastTimer = setTimeout(() => {
+        slot.classList.add('fade-out');
+        this._zoneToastTimer = setTimeout(() => {
+          slot.classList.remove('visible', 'fade-out');
+          slot.textContent = '';
+        }, 300);
+      }, 2100);
+      return;
+    }
+
+    // Side transparent event feed (no opaque box, max 4 lines)
     const container = document.getElementById('toast-container');
     if (!container) return;
+    while (container.children.length >= 4) {
+      container.firstElementChild?.remove();
+    }
     const el = document.createElement('div');
     el.className = 'toast-item';
     el.textContent = message;
@@ -175,7 +199,7 @@ export class UIManager {
     setTimeout(() => {
       el.classList.add('fade-out');
       setTimeout(() => el.remove(), 300);
-    }, 2600);
+    }, 3200);
   }
 
   // === HUB SCREEN ===
@@ -287,9 +311,15 @@ export class UIManager {
         const totalV = eng.world.villages.length;
         const aliveV = eng.world.villages.filter((v) => !v.fallen).length;
         const activeCamps = eng.world.goblinCamps.filter((c) => !c.destroyed).length;
-        if (eng.world.finalWarStarted) {
+        const remGoblins = eng._countRemainingStage1Goblins();
+        if (eng.world.bossDefeated) {
           warBar.classList.add('final-war');
-          warBar.textContent = `⚔️ 최종 결전! 왕국 ${kPct}% · 마을 ${aliveV}/${totalV} · 캠프 ${activeCamps} — 고블린 킹을 격파하라!`;
+          warBar.textContent = eng.world.bossAscensionDone
+            ? `👑 고블린 킹 승천 완료 · 남은 고블린 ${remGoblins}마리 (모두 토벌 시 클리어!)`
+            : `👑 고블린 킹 영혼 승천 중... · 남은 고블린 ${remGoblins}마리`;
+        } else if (eng.world.finalWarStarted) {
+          warBar.classList.add('final-war');
+          warBar.textContent = `⚔️ 최종 결전! 왕국 ${kPct}% · 마을 ${aliveV}/${totalV} · 고블린 ${remGoblins}마리 — 고블린 킹 & 군단 토벌!`;
         } else {
           warBar.classList.remove('final-war');
           warBar.textContent = `🏰 왕국 ${kPct}% · 🏘️ 마을 ${aliveV}/${totalV} · ⛺ 고블린 캠프 ${activeCamps}`;
@@ -303,7 +333,7 @@ export class UIManager {
     const bossWrap = document.getElementById('boss-bar-wrap');
     if (eng.activeBoss && !eng.activeBoss.dead) {
       bossWrap.classList.remove('hidden');
-      document.getElementById('boss-name').textContent = `☠️ ${eng.activeBoss.name}`;
+      document.getElementById('boss-name').textContent = `☠️ Lv.${eng.activeBoss.level || 20} ${eng.activeBoss.name}`;
       document.getElementById('boss-hp-fill').style.width = `${Math.max(0, (eng.activeBoss.hp / eng.activeBoss.maxHp) * 100)}%`;
       document.getElementById('boss-hp-text').textContent = `${Math.ceil(eng.activeBoss.hp)} / ${eng.activeBoss.maxHp}`;
     } else {
@@ -320,6 +350,7 @@ export class UIManager {
     }
 
     // Skill Buttons & Cooldowns
+    const curWeaponType = eng.derived ? eng.derived.weaponType : 'sword';
     for (let i = 0; i < 4; i++) {
       const btn = document.getElementById(`btn-skill-${i}`);
       const sid = p.equippedSkills[i];
@@ -327,10 +358,18 @@ export class UIManager {
       const mask = btn.querySelector('.cd-mask');
       if (sk) {
         btn.classList.remove('empty');
-        btn.querySelector('.sk-icon').textContent = sk.icon;
-        btn.querySelector('.sk-name').textContent = sk.name.slice(0, 4);
+        const lockedByWeapon = Boolean(sk.weaponReq && sk.weaponReq !== curWeaponType);
+        const isChanneling = Boolean(p.channelBeam && p.channelBeam.slotIndex === i);
+        btn.classList.toggle('weapon-locked', lockedByWeapon);
+        btn.classList.toggle('channeling', isChanneling);
+        btn.querySelector('.sk-icon').textContent = lockedByWeapon ? '🔒' : sk.icon;
+        btn.querySelector('.sk-name').textContent = lockedByWeapon
+          ? (sk.weaponReq === 'sword' ? '검 필요' : '활 필요')
+          : isChanneling
+            ? '발사중'
+            : sk.name.slice(0, 4);
         const cd = p.skillCooldowns[i];
-        if (cd > 0) {
+        if (cd > 0 && !isChanneling) {
           const pct = Math.min(100, (cd / sk.cooldown) * 100);
           mask.style.height = `${pct}%`;
           mask.textContent = cd.toFixed(1);
@@ -340,6 +379,7 @@ export class UIManager {
         }
       } else {
         btn.classList.add('empty');
+        btn.classList.remove('weapon-locked', 'channeling');
         btn.querySelector('.sk-icon').textContent = '·';
         btn.querySelector('.sk-name').textContent = '비어있음';
         mask.style.height = '0%';
@@ -432,6 +472,7 @@ export class UIManager {
               <div><span>최대 HP</span><strong>${d.maxHp}</strong></div>
               <div><span>최대 MP</span><strong>${d.maxMp}</strong></div>
               <div><span>방어력</span><strong>${d.defense}</strong></div>
+              <div><span>마을 회복속도</span><strong>${((d.safeHealPctPerSec || 0.08) * 100).toFixed(1)}%/초</strong></div>
               <div><span>무기 사거리</span><strong>${d.weaponReach.toFixed(1)}m</strong></div>
               <div><span>시야 반경</span><strong>${d.visionRadius.toFixed(1)}m</strong></div>
               <div><span>은신 포착</span><strong>${d.stealthDetectRadius.toFixed(1)}m</strong></div>
@@ -454,6 +495,7 @@ export class UIManager {
         if (it.magAtk) parts.push(`마공+${Math.round(it.magAtk * mult)}`);
         if (typeof it.reach === 'number') parts.push(`사거리 ${it.reach.toFixed(1)}m`);
         if (it.defense) parts.push(`방어+${Math.round(it.defense * mult)}`);
+        if (it.evasion) parts.push(`회피+${Math.round(it.evasion * mult)}`);
         if (it.hp) parts.push(`HP+${Math.round(it.hp * mult)}`);
         if (it.mp) parts.push(`MP+${Math.round(it.mp * mult)}`);
         if (it.bonuses) {
@@ -593,7 +635,10 @@ export class UIManager {
       body.innerHTML = `
         <div class="skills-layout">
           <div class="panel-box">
-            <h3>액티브 장착 슬롯 (슬롯 선택 후 아래 액티브 스킬을 클릭)</h3>
+            <div class="panel-title-row">
+              <h3>액티브 장착 슬롯 (슬롯 선택 후 아래 액티브 스킬을 클릭)</h3>
+              <button id="btn-char-open-skill-tree" class="btn btn-secondary btn-xs">📜 전체 스킬트리</button>
+            </div>
             <div class="skill-slot-bar">
               ${[0, 1, 2, 3].map((i) => {
                 const sid = p.equippedSkills[i];
@@ -616,16 +661,19 @@ export class UIManager {
                 const sk = SKILLS[sid];
                 const skLv = (p.skillLevels && p.skillLevels[sid]) || 1;
                 const equippedIdx = p.equippedSkills.indexOf(sid);
+                const wpnBadge = sk.weaponReq ? `<span class="wpn-req-badge ${d.weaponType === sk.weaponReq ? 'ok' : 'warn'}">${WEAPON_REQ_LABELS[sk.weaponReq]}</span>` : '';
+                const mpDesc = sk.mpPerSec ? `MP ${sk.mpCost}(+${sk.mpPerSec}/초)` : `MP ${sk.mpCost}`;
                 return `
                   <div class="skill-card ${equippedIdx !== -1 ? 'equipped' : ''}" data-assign-skill="${sid}">
                     <div class="skill-card-top">
                       <strong>${sk.icon} ${sk.name} <span class="gold">Lv.${skLv}</span></strong>
                       <span class="tag-style">${sk.tier}단계 · ${sk.style}</span>
                     </div>
+                    ${wpnBadge ? `<div>${wpnBadge}</div>` : ''}
                     <p>${sk.desc}</p>
                     ${renderNextHint(sid)}
                     <div class="skill-meta">
-                      <span>MP ${sk.mpCost} · 쿨타임 ${sk.cooldown}초</span>
+                      <span>${mpDesc} · 쿨타임 ${sk.cooldown}초</span>
                       <span>${equippedIdx !== -1 ? `슬롯 ${equippedIdx + 1} 장착 중` : '클릭해 장착'}</span>
                     </div>
                   </div>
@@ -660,6 +708,10 @@ export class UIManager {
           </div>
         </div>
       `;
+
+      document.getElementById('btn-char-open-skill-tree')?.addEventListener('click', () => {
+        this.openSkillTreeModal();
+      });
 
       body.querySelectorAll('[data-pick-slot]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -1213,6 +1265,8 @@ export class UIManager {
 
       const formatWeaponLine = (w) => {
         const parts = [`물공 +${w.physAtk}`];
+        if (w.defense) parts.push(`방어 +${w.defense}`);
+        if (w.evasion) parts.push(`회피 +${w.evasion}`);
         if (typeof w.reach === 'number') parts.push(`사거리 ${w.reach.toFixed(1)}m`);
         if (w.bonuses) {
           for (const [k, v] of Object.entries(w.bonuses)) parts.push(`${STAT_META[k].short} +${v}`);
@@ -1315,6 +1369,66 @@ export class UIManager {
     this.openModal('modal-pause');
   }
 
+  openSkillTreeModal() {
+    this.openModal('modal-skill-tree');
+    this.renderSkillTreeModal();
+  }
+
+  renderSkillTreeModal() {
+    const body = document.getElementById('skill-tree-body');
+    if (!body) return;
+    const eng = this.app.engine;
+    const learned = eng.active && eng.player ? (eng.player.learnedSkills || []) : [];
+
+    const renderNode = (sid) => {
+      const sk = SKILLS[sid];
+      if (!sk) return '';
+      const isLearned = learned.includes(sid);
+      const isPassive = sk.kind === 'passive';
+      const wpnBadge = sk.weaponReq ? `<span class="wpn-req-badge">${WEAPON_REQ_LABELS[sk.weaponReq]}</span>` : '';
+      const reqLabel = getSkillReqLabel(sid);
+      const costInfo = isPassive
+        ? '상시 패시브'
+        : `${sk.mpPerSec ? `MP ${sk.mpCost}(+${sk.mpPerSec}/초)` : `MP ${sk.mpCost}`} · 쿨 ${sk.cooldown}초`;
+
+      return `
+        <div class="st-node tier-${sk.tier} ${isPassive ? 'is-passive' : 'is-active'} ${isLearned ? 'learned' : ''}">
+          <div class="st-node-top">
+            <span class="st-tier-pill">${sk.tier}단계 ${isPassive ? '패시브' : '액티브'}</span>
+            ${isLearned ? '<span class="st-learned-pill">✓ 습득</span>' : ''}
+            ${wpnBadge}
+          </div>
+          <div class="st-node-title">${sk.icon} <strong>${sk.name}</strong></div>
+          <p class="st-node-desc">${sk.desc}</p>
+          <div class="st-node-meta">
+            <span>${costInfo}</span>
+            ${reqLabel ? `<span class="st-req">선행: ${reqLabel}</span>` : '<span>기본 해금</span>'}
+          </div>
+        </div>
+      `;
+    };
+
+    body.innerHTML = `
+      <div class="skill-tree-groups">
+        ${SKILL_TREE_GROUPS.map((grp) => `
+          <section class="st-group" style="--grp-color:${grp.color}">
+            <div class="st-group-head">
+              <h3>${grp.title}</h3>
+              <span>${grp.subtitle}</span>
+            </div>
+            <div class="st-paths">
+              ${grp.paths.map((path) => `
+                <div class="st-path-row">
+                  ${path.map((sid, idx) => `${idx > 0 ? '<div class="st-arrow">➜</div>' : ''}${renderNode(sid)}`).join('')}
+                </div>
+              `).join('')}
+            </div>
+          </section>
+        `).join('')}
+      </div>
+    `;
+  }
+
   openSaveModal() {
     document.getElementById('save-code-box').value = '';
     this.openModal('modal-save');
@@ -1328,7 +1442,7 @@ export class UIManager {
     content.innerHTML = `
       <div class="result-icon">👑</div>
       <h2 class="gold">세계 구원 성공!</h2>
-      <p class="result-sub">${stage.name}의 최종 보스를 격파했습니다!</p>
+      <p class="result-sub">${stage.id === 1 ? `${stage.name}의 고블린 킹과 모든 고블린 군단을 토벌했습니다!` : `${stage.name}의 최종 보스를 격파했습니다!`}</p>
       <div class="result-stats">
         <div><span>도달 스테이지 레벨</span><strong>Lv. ${playerLevel}</strong></div>
         <div><span>처치한 몬스터</span><strong>${kills}마리</strong></div>

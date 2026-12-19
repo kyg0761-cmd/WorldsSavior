@@ -80,6 +80,7 @@ export function createEnemyInstance(typeId, x, y, zoneTier, uid, extra = {}) {
     uid,
     typeId,
     name: def.name,
+    level: def.level || 1,
     sprite: def.sprite,
     x,
     y,
@@ -111,7 +112,6 @@ export function createEnemyInstance(typeId, x, y, zoneTier, uid, extra = {}) {
     stealthed: !!def.stealthed,
     revealed: !def.stealthed,
     exp: Math.round(def.exp * (def.isBoss || def.isElite ? 1 : 1 + Math.max(0, zoneTier - 1) * 0.18)),
-    expCapLevel: def.expCapLevel || 99,
     gold: def.gold,
     dropChance: def.dropChance,
     tier: zoneTier,
@@ -512,9 +512,10 @@ export function generateWorldMap(stage, seed = Math.floor(Math.random() * 1e9)) 
     const by = bossCenter.y * TILE_SIZE;
     enemies.push(createEnemyInstance(stage.bossId, bx, by, 4, `e_${enemyUid++}`));
     const colonyGuardTypes = ['goblin_scout', 'goblin_archer', 'goblin_assassin'];
-    for (let k = 0; k < 20; k++) {
-      const ring = k < 10 ? 185 : 300;
-      const a = (Math.PI * 2 * (k % 10)) / 10 + (k >= 10 ? 0.3 : 0);
+    // Keep pre-Final-War colony guards moderate for smooth performance; massive legion spawns when Final War starts!
+    for (let k = 0; k < 12; k++) {
+      const ring = k < 6 ? 190 : 300;
+      const a = (Math.PI * 2 * (k % 6)) / 6 + (k >= 6 ? 0.35 : 0);
       const tId = colonyGuardTypes[k % colonyGuardTypes.length];
       enemies.push(createEnemyInstance(tId, bx + Math.cos(a) * ring, by + Math.sin(a) * ring, 3, `e_${enemyUid++}`));
     }
@@ -668,6 +669,8 @@ export function generateWorldMap(stage, seed = Math.floor(Math.random() * 1e9)) 
     nextEnemyUid: enemyUid,
     nextChestId: chestId,
     finalWarStarted: false,
+    bossDefeated: false,
+    bossAscensionDone: false,
     warWaveTimer: 0,
     campExpandTimer: 75,
     campExpandInterval: 75,

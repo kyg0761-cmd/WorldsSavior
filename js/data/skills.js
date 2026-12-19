@@ -13,13 +13,13 @@ export const SKILLS = {
     kind: 'active',
     tier: 1,
     requires: null,
-    style: '전사풍',
+    style: '방어',
     category: 'warrior',
     damageType: 'buff',
-    mpCost: 6,
-    cooldown: 3.5,
-    duration: 1.8,
-    desc: '가장 가까운 적 방향으로 방패를 띄워 1.8초간 받는 피해를 [힘 + 강인함]만큼 감소시킵니다.'
+    mpCost: 8,
+    cooldown: 10.0,
+    duration: 10.0,
+    desc: '10초간 가장 가까운 적을 천천히 추적하는 전방 방벽을 전개해 정면에서 들어오는 피해를 [(힘+강인함)×45%+]만큼 감소시킵니다.'
   },
   parry_passive: {
     id: 'parry_passive',
@@ -71,6 +71,7 @@ export const SKILLS = {
     kind: 'active',
     tier: 1,
     requires: null,
+    weaponReq: 'sword',
     style: '검술',
     category: 'warrior',
     damageType: 'phys',
@@ -79,7 +80,7 @@ export const SKILLS = {
     range: 72,
     arc: Math.PI * 0.85,
     scale: 1.75,
-    desc: '전방 넓은 부채꼴을 힘껏 베어 여러 적에게 강력한 물리 피해를 입힙니다.'
+    desc: '[검 전용] 전방 넓은 부채꼴을 힘껏 베어 여러 적에게 강력한 물리 피해를 입힙니다.'
   },
   keen_edge: {
     id: 'keen_edge',
@@ -88,9 +89,10 @@ export const SKILLS = {
     kind: 'passive',
     tier: 2,
     requires: 'power_slash',
+    weaponReq: 'sword',
     style: '검술',
     category: 'warrior',
-    desc: '[패시브] 검 장착 시 물리 공격력 +15%(레벨당 +8%) 및 치명타 확률 +6%(레벨당 +3%)가 상승합니다.'
+    desc: '[패시브 · 검 전용] 검 장착 시 물리 공격력 +15%(레벨당 +8%) 및 치명타 확률 +6%(레벨당 +3%)가 상승합니다.'
   },
   whirlwind: {
     id: 'whirlwind',
@@ -99,6 +101,7 @@ export const SKILLS = {
     kind: 'active',
     tier: 2,
     requires: 'power_slash',
+    weaponReq: 'sword',
     style: '검술',
     category: 'warrior',
     damageType: 'phys',
@@ -106,7 +109,7 @@ export const SKILLS = {
     cooldown: 5.0,
     range: 82,
     scale: 1.55,
-    desc: '주변 모든 적을 360도로 베며 밀쳐냅니다.'
+    desc: '[검 전용] 주변 모든 적을 360도로 베며 밀쳐냅니다.'
   },
   aura_blade: {
     id: 'aura_blade',
@@ -115,9 +118,10 @@ export const SKILLS = {
     kind: 'passive',
     tier: 3,
     requires: 'keen_edge',
+    weaponReq: 'sword',
     style: '상급 검술',
     category: 'warrior',
-    desc: '[패시브] 검에 기운을 실어 검 사거리 +0.5m(레벨당 +0.25m), 검 공격속도 +12%(레벨당 +6%)가 증가합니다.'
+    desc: '[패시브 · 검 전용] 검에 기운을 실어 검 사거리 +0.5m(레벨당 +0.25m), 검 공격속도 +12%(레벨당 +6%)가 증가합니다.'
   },
   wind_cleave: {
     id: 'wind_cleave',
@@ -126,9 +130,10 @@ export const SKILLS = {
     kind: 'passive',
     tier: 4,
     requires: 'aura_blade',
+    weaponReq: 'sword',
     style: '전설 검술',
     category: 'warrior',
-    desc: '[패시브 · 검풍] 검으로 일반 공격을 할 때마다 전방을 관통하는 날카로운 검풍 투사체(사거리 6.5m, 물공 75%+)를 추가로 발사합니다.'
+    desc: '[패시브 · 검 전용] 검으로 일반 공격을 할 때마다 전방을 관통하는 날카로운 검풍 투사체(사거리 6.5m, 물공 75%+)를 추가로 발사합니다.'
   },
 
   // =========================================================================
@@ -141,6 +146,7 @@ export const SKILLS = {
     kind: 'active',
     tier: 1,
     requires: null,
+    weaponReq: 'bow',
     style: '궁수풍',
     category: 'archer',
     damageType: 'phys',
@@ -149,7 +155,7 @@ export const SKILLS = {
     speed: 440,
     scale: 1.65,
     pierce: true,
-    desc: '일직선상의 모든 적을 꿰뚫는 고속 화살을 발사합니다.'
+    desc: '[활 전용] 일직선상의 모든 적을 꿰뚫는 고속 화살을 발사합니다.'
   },
   hawk_eye: {
     id: 'hawk_eye',
@@ -173,9 +179,10 @@ export const SKILLS = {
     kind: 'passive',
     tier: 2,
     requires: 'piercing_arrow',
+    weaponReq: 'bow',
     style: '궁수풍',
     category: 'archer',
-    desc: '[패시브] 주의력에 비례해 치명타 확률이 상승(주의력×0.45%+)하며, 활 장착 시 사거리가 +1.0m(레벨당 +0.5m) 늘어납니다.'
+    desc: '[패시브 · 활 전용] 활 장착 시 주의력에 비례해 치명타 확률이 상승(주의력×0.45%+)하며, 사거리가 +1.0m(레벨당 +0.5m) 늘어납니다.'
   },
   triple_shot: {
     id: 'triple_shot',
@@ -184,6 +191,7 @@ export const SKILLS = {
     kind: 'active',
     tier: 2,
     requires: 'piercing_arrow',
+    weaponReq: 'bow',
     style: '궁수풍',
     category: 'archer',
     damageType: 'phys',
@@ -191,7 +199,7 @@ export const SKILLS = {
     cooldown: 4.2,
     speed: 390,
     scale: 1.05,
-    desc: '전방 부채꼴로 3발의 화살을 동시에 발사합니다.'
+    desc: '[활 전용] 전방 부채꼴로 3발의 화살을 동시에 발사합니다.'
   },
 
   // =========================================================================
@@ -313,7 +321,7 @@ export const SKILLS = {
     icon: '✨',
     kind: 'passive',
     tier: 2,
-    requires: ['fireball', 'arcane_missiles'],
+    requires: ['fireball', 'arcane_missiles', 'jolt'],
     style: '마법사풍',
     category: 'mage',
     desc: '[패시브] MP 자연 회복량이 +30%(레벨당 +15%) 늘어나고, 모든 스킬 피해가 +12%(레벨당 +6%) 증가합니다.'
@@ -334,8 +342,153 @@ export const SKILLS = {
     scale: 1.45,
     slowDuration: 3.5,
     desc: '주변에 냉기를 폭발시켜 마법 피해를 주고 적을 3.5초간 둔화시킵니다.'
+  },
+
+  // =========================================================================
+  // 6. LIGHTNING MAGIC LINE (졸트 -> 일렉트릭볼 -> 체인 라이트닝 -> 천둥의 뇌광)
+  // =========================================================================
+  jolt: {
+    id: 'jolt',
+    name: '졸트',
+    icon: '⚡',
+    kind: 'active',
+    tier: 1,
+    requires: null,
+    style: '전기 마법',
+    category: 'mage',
+    damageType: 'mag',
+    mpCost: 9,
+    cooldown: 2.4,
+    speed: 520,
+    scale: 1.35,
+    desc: '적을 빠르게 추적해 감전시키는 고속 전기 투사체를 발사합니다.'
+  },
+  electric_ball: {
+    id: 'electric_ball',
+    name: '일렉트릭볼',
+    icon: '🔵',
+    kind: 'active',
+    tier: 2,
+    requires: 'jolt',
+    style: '전기 마법',
+    category: 'mage',
+    damageType: 'mag',
+    mpCost: 16,
+    cooldown: 5.0,
+    speed: 145,
+    scale: 1.85,
+    subScale: 0.65,
+    zapRadius: 118,
+    zapInterval: 0.42,
+    desc: '직선으로 천천히 날아가는 거대한 전기 구체를 발사합니다. 직격 시 강한 피해를 주며, 비행 중 지근거리 적들에게 자동으로 작은 전격탄을 계속 발사합니다.'
+  },
+  chain_lightning: {
+    id: 'chain_lightning',
+    name: '체인 라이트닝',
+    icon: '🌩️',
+    kind: 'active',
+    tier: 3,
+    requires: 'electric_ball',
+    style: '상급 전기 마법',
+    category: 'mage',
+    damageType: 'mag',
+    mpCost: 20,
+    cooldown: 5.5,
+    scale: 1.75,
+    maxChains: 5,
+    chainRange: 180,
+    desc: '가장 가까운 적에게 강력한 번개를 내리꽂고, 주변 적들에게 최대 5회(+레벨당 1회) 연쇄 전이됩니다.'
+  },
+  thunder_beam: {
+    id: 'thunder_beam',
+    name: '천둥의 뇌광',
+    icon: '☄️',
+    kind: 'active',
+    tier: 4,
+    requires: 'chain_lightning',
+    style: '전설 전기 마법',
+    category: 'mage',
+    damageType: 'mag',
+    mpCost: 10,
+    mpPerSec: 16,
+    cooldown: 6.5,
+    beamRange: 340,
+    beamWidth: 26,
+    tickScale: 0.45,
+    desc: '다른 공격·스킬을 누르기 전까지 마나가 바닥날 때까지 두꺼운 뇌격 광선을 지속 발사합니다. 목표가 쓰러지면 자동으로 다음 적을 조준합니다.'
   }
 };
+
+export const WEAPON_REQ_LABELS = {
+  sword: '⚔️ 검 전용',
+  bow: '🏹 활 전용'
+};
+
+export const SKILL_TREE_GROUPS = [
+  {
+    id: 'sword',
+    title: '⚔️ 검술 계열',
+    color: '#f97316',
+    subtitle: '검 장착 시에만 발동 · 4단계 검풍 해금',
+    paths: [
+      ['power_slash', 'keen_edge', 'aura_blade', 'wind_cleave'],
+      ['power_slash', 'whirlwind']
+    ]
+  },
+  {
+    id: 'defense',
+    title: '🛡️ 방어 / 반격 계열',
+    color: '#38bdf8',
+    subtitle: '전방 방벽 가드 · 손놀림 패링 & 응수',
+    paths: [
+      ['guard_block', 'parry_passive', 'riposte_passive'],
+      ['guard_block', 'guard_shout']
+    ]
+  },
+  {
+    id: 'archer',
+    title: '🏹 궁술 계열',
+    color: '#4ade80',
+    subtitle: '사격 스킬은 활 장착 시에만 발동',
+    paths: [
+      ['piercing_arrow', 'eagle_focus'],
+      ['piercing_arrow', 'triple_shot'],
+      ['hawk_eye']
+    ]
+  },
+  {
+    id: 'rogue',
+    title: '💨 도적 / 기동 계열',
+    color: '#94a3b8',
+    subtitle: '구르기 회피 · 민첩성 기동 & 독 단검',
+    paths: [
+      ['dodge_roll', 'fleet_foot'],
+      ['dodge_roll', 'shadow_dash'],
+      ['dodge_roll', 'smoke_step'],
+      ['venom_daggers']
+    ]
+  },
+  {
+    id: 'lightning',
+    title: '⚡ 전기 마법 계열',
+    color: '#facc15',
+    subtitle: '고속 추적 졸트 · 구체 · 연쇄 번개 · 지속 뇌광',
+    paths: [
+      ['jolt', 'electric_ball', 'chain_lightning', 'thunder_beam']
+    ]
+  },
+  {
+    id: 'arcane',
+    title: '🔥 화염 / 비전 마법 계열',
+    color: '#c084fc',
+    subtitle: '범위 폭발 · 추적 탄환 · 마력 공명',
+    paths: [
+      ['fireball', 'frost_nova'],
+      ['fireball', 'mana_resonance'],
+      ['arcane_missiles', 'mana_resonance']
+    ]
+  }
+];
 
 export const ALL_SKILL_IDS = Object.keys(SKILLS);
 

@@ -1,5 +1,5 @@
 import { STAT_KEYS, STAT_META } from './stats.js';
-import { ALL_SKILL_IDS, SKILLS, isSkillUnlocked, getSkillReqLabel } from './skills.js';
+import { ALL_SKILL_IDS, SKILLS, WEAPON_REQ_LABELS, isSkillUnlocked, getSkillReqLabel } from './skills.js';
 
 export const BASE_SKILL_BONUS_CHANCE = 0.35;
 
@@ -25,7 +25,11 @@ const SKILL_PRIMARY_STAT = {
   fireball: 'mag',
   arcane_missiles: 'mag',
   mana_resonance: 'mag',
-  frost_nova: 'mag'
+  frost_nova: 'mag',
+  jolt: 'mag',
+  electric_ball: 'mag',
+  chain_lightning: 'mag',
+  thunder_beam: 'mag'
 };
 
 export const STAT_CARDS = [
@@ -54,11 +58,17 @@ function buildSkillCard(skillId, player) {
     4: '#fbbf24'
   };
 
+  const weaponLabel = sk.weaponReq ? WEAPON_REQ_LABELS[sk.weaponReq] : null;
+  const reqPart = reqName ? ` · 선행: ${reqName}` : '';
+  const wpnPart = weaponLabel ? ` · ${weaponLabel}` : '';
+  const mpText = sk.mpPerSec ? `MP ${sk.mpCost} (+${sk.mpPerSec}/초)` : `MP ${sk.mpCost}`;
+
   return {
     id: `c_sk_${skillId}`,
     category: 'skill',
     skillKind: sk.kind,
     tier: sk.tier,
+    weaponReq: sk.weaponReq || null,
     tag: isUpgrade ? `${tierLabel} 강화 (Lv.${curLv}→${curLv + 1})` : `${tierLabel} 습득`,
     name: sk.name,
     icon: sk.icon,
@@ -68,8 +78,8 @@ function buildSkillCard(skillId, player) {
     nextSkillLevel: curLv + 1,
     skillDesc: sk.desc,
     skillMeta: isPassive
-      ? `${sk.style} · 상시 적용 패시브${reqName ? ` · 선행: ${reqName}` : ''}`
-      : `${sk.style} · MP ${sk.mpCost} · 쿨타임 ${sk.cooldown}초${reqName ? ` · 선행: ${reqName}` : ''}`,
+      ? `${sk.style}${wpnPart} · 상시 적용 패시브${reqPart}`
+      : `${sk.style}${wpnPart} · ${mpText} · 쿨타임 ${sk.cooldown}초${reqPart}`,
     deltas: { [statKey]: 1 }
   };
 }

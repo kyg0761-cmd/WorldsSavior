@@ -18,7 +18,7 @@ class WorldsSaviorApp {
 
     this.engine = new GameEngine({
       audio: this.audio,
-      onToast: (msg) => this.ui.showToast(msg),
+      onToast: (msg, type) => this.ui.showToast(msg, type),
       onStageVictory: (info) => this.handleStageVictory(info),
       onPlayerDeath: (info) => this.handlePlayerDeath(info),
       onOpenCamp: (tab) => this.ui.openCampModal(tab),
