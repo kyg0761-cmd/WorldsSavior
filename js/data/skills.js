@@ -133,7 +133,7 @@ export const SKILLS = {
     weaponReq: 'sword',
     style: '전설 검술',
     category: 'warrior',
-    desc: '[패시브 · 검 전용] 검으로 일반 공격을 할 때마다 전방을 관통하는 날카로운 검풍 투사체(사거리 6.5m, 물공 75%+)를 추가로 발사합니다.'
+    desc: '[패시브 · 검 전용] 검으로 일반 공격을 할 때마다 전방으로 날아가는 날카로운 검풍 투사체(사거리 6.5m, 물공 75%+, 비관통)를 추가로 발사합니다.'
   },
 
   // =========================================================================
@@ -401,7 +401,7 @@ export const SKILLS = {
   },
   thunder_beam: {
     id: 'thunder_beam',
-    name: '천둥의 뇌광',
+    name: '썬더플로우',
     icon: '☄️',
     kind: 'active',
     tier: 4,
@@ -415,7 +415,7 @@ export const SKILLS = {
     beamRange: 340,
     beamWidth: 26,
     tickScale: 0.45,
-    desc: '다른 공격·스킬을 누르기 전까지 마나가 바닥날 때까지 두꺼운 뇌격 광선을 지속 발사합니다. 목표가 쓰러지면 자동으로 다음 적을 조준합니다.'
+    desc: '다른 공격·스킬을 누르기 전까지 마나가 바닥날 때까지 두꺼운 전격 광선을 지속 발사합니다. 목표가 쓰러지면 자동으로 다음 적을 조준합니다.'
   }
 };
 
@@ -472,7 +472,7 @@ export const SKILL_TREE_GROUPS = [
     id: 'lightning',
     title: '⚡ 전기 마법 계열',
     color: '#facc15',
-    subtitle: '고속 추적 졸트 · 구체 · 연쇄 번개 · 지속 뇌광',
+    subtitle: '고속 추적 졸트 · 구체 · 연쇄 번개 · 지속 썬더플로우',
     paths: [
       ['jolt', 'electric_ball', 'chain_lightning', 'thunder_beam']
     ]
