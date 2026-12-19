@@ -401,7 +401,7 @@ export const SKILLS = {
   },
   thunder_beam: {
     id: 'thunder_beam',
-    name: '썬더플로우',
+    name: '오버플로우',
     icon: '☄️',
     kind: 'active',
     tier: 4,
@@ -472,7 +472,7 @@ export const SKILL_TREE_GROUPS = [
     id: 'lightning',
     title: '⚡ 전기 마법 계열',
     color: '#facc15',
-    subtitle: '고속 추적 졸트 · 구체 · 연쇄 번개 · 지속 썬더플로우',
+    subtitle: '고속 추적 졸트 · 구체 · 연쇄 번개 · 지속 오버플로우',
     paths: [
       ['jolt', 'electric_ball', 'chain_lightning', 'thunder_beam']
     ]

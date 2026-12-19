@@ -1806,7 +1806,7 @@ export class GameEngine {
           tickDamage: Math.max(1, Math.round(this.derived.magAtk * sk.tickScale * skillMult)),
           sfxTimer: 0
         };
-        this.addFloatingText(p.x, p.y - 26, '☄️ 썬더플로우!', '#fef08a');
+        this.addFloatingText(p.x, p.y - 26, '☄️ 오버플로우!', '#fef08a');
         break;
       }
     }
