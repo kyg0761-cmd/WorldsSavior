@@ -1,3 +1,5 @@
+import { EXTRA_ENEMY_TYPES, EXTRA_STAGES } from './stagesExpanded.js';
+
 export const ENEMY_TYPES = {
   // === STAGE 1: 인간 왕국 (고블린 / 고블린 궁수 / 고블린 킹) ===
   goblin_scout: {
@@ -293,12 +295,14 @@ export const ENEMY_TYPES = {
     exp: 820,
     gold: [160, 240],
     dropChance: 1.0
-  }
+  },
+  ...EXTRA_ENEMY_TYPES
 };
 
 export const STAGES = [
   {
     id: 1,
+    act: 1,
     name: '제1세계: 인간 왕국',
     subtitle: '광활한 왕국·마을·도로 · 고블린 대군단과의 전쟁',
     description:
@@ -332,6 +336,7 @@ export const STAGES = [
   },
   {
     id: 2,
+    act: 1,
     name: '제2세계: 드워프 왕국',
     subtitle: '거대 개미굴 광산 · 고대 룬 골렘 격파',
     description:
@@ -361,7 +366,8 @@ export const STAGES = [
       { id: 'crystal_cavern', name: '수정 동굴', danger: '위험도 ★★★', dangerClass: 'high', tier: 3, enemies: ['kobold_bomber', 'cave_slime', 'cave_stalker'] },
       { id: 'boss_arena', name: '고대 룬 용광로', danger: '최종 보스', dangerClass: 'boss', tier: 4, enemies: ['ancient_golem'] }
     ]
-  }
+  },
+  ...EXTRA_STAGES
 ];
 
 export function getStageById(stageId) {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'worlds-savior-v1.1.24';
+const CACHE_NAME = 'worlds-savior-v1.1.25';
 
 const CORE_ASSETS = [
   './',
@@ -10,6 +10,7 @@ const CORE_ASSETS = [
   './js/main.js',
   './js/data/stats.js',
   './js/data/stages.js',
+  './js/data/stagesExpanded.js',
   './js/data/perks.js',
   './js/data/skills.js',
   './js/data/items.js',

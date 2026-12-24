@@ -10,6 +10,8 @@ export class UIManager {
     this.app = app;
     this.activeCharTab = 'stats';
     this.activeCampTab = 'rest';
+    this.activeHubAct = 'all';
+    this.testUnlockAllStages = false;
     this.selectedSkillSlot = 0;
     this.selectedPerkId = null;
     this.perkView = { x: 0, y: 0, zoom: 0.85, initialized: false };
@@ -29,6 +31,17 @@ export class UIManager {
     document.getElementById('btn-open-perks')?.addEventListener('click', () => this.openPerkModal());
     document.getElementById('btn-open-skill-tree')?.addEventListener('click', () => this.openSkillTreeModal());
     document.getElementById('btn-open-save-modal')?.addEventListener('click', () => this.openSaveModal());
+    document.querySelectorAll('#act-tabs .tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.activeHubAct = btn.dataset.act;
+        document.querySelectorAll('#act-tabs .tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        this.renderHub();
+      });
+    });
+    document.getElementById('btn-toggle-test-unlock')?.addEventListener('click', () => {
+      this.testUnlockAllStages = !this.testUnlockAllStages;
+      this.renderHub();
+    });
     document.getElementById('btn-resume-run')?.addEventListener('click', () => this.app.resumeSavedRun());
     document.getElementById('btn-abandon-run')?.addEventListener('click', () => {
       if (confirm('진행 중인 세계를 포기하고 초기화할까요?')) {
@@ -224,11 +237,23 @@ export class UIManager {
       banner.classList.add('hidden');
     }
 
-    // Stage Cards
+    // Update Test Unlock Toggle button
+    const testBtn = document.getElementById('btn-toggle-test-unlock');
+    if (testBtn) {
+      testBtn.textContent = this.testUnlockAllStages ? '🔓 테스트용 전체 개방: ON' : '🔒 테스트용 전체 개방: OFF';
+      testBtn.classList.toggle('btn-soul', this.testUnlockAllStages);
+      testBtn.classList.toggle('btn-ghost', !this.testUnlockAllStages);
+    }
+
+    // Stage Cards (filtered by Act tab)
     const list = document.getElementById('stage-list');
     list.innerHTML = '';
-    for (const st of STAGES) {
-      const unlocked = st.id <= acc.unlockedStage;
+    const visibleStages = this.activeHubAct === 'all'
+      ? STAGES
+      : STAGES.filter((s) => String(s.act || 1) === String(this.activeHubAct));
+
+    for (const st of visibleStages) {
+      const unlocked = this.testUnlockAllStages || st.id <= acc.unlockedStage;
       const clears = acc.clearedStages[st.id] || 0;
       const card = document.createElement('div');
       card.className = `stage-card ${unlocked ? '' : 'locked'}`;
@@ -236,7 +261,7 @@ export class UIManager {
       card.innerHTML = `
         <div class="stage-card-top">
           <span class="stage-num">STAGE ${st.id}</span>
-          ${clears > 0 ? `<span class="clear-badge">✓ 구원 완료 (${clears}회)</span>` : unlocked ? `<span class="open-badge">도전 가능</span>` : `<span class="lock-badge">🔒 이전 세계 클리어 필요</span>`}
+          ${clears > 0 ? `<span class="clear-badge">✓ 구원 완료 (${clears}회)</span>` : unlocked ? `<span class="open-badge">${this.testUnlockAllStages && st.id > acc.unlockedStage ? '테스트 개방' : '도전 가능'}</span>` : `<span class="lock-badge">🔒 이전 세계 클리어 필요</span>`}
         </div>
         <h3>${st.name}</h3>
         <div class="stage-sub">${st.subtitle}</div>

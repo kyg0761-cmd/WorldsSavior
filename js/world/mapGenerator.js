@@ -534,69 +534,252 @@ export function generateWorldMap(stage, seed = Math.floor(Math.random() * 1e9)) 
     }
   } else {
     // =========================================================================
-    // STAGE 2: DWARF KINGDOM ANT-COLONY MINES (96x78)
+    // STAGES 2 ~ 20: DIVERSE MULTI-WORLD PROCEDURAL GENERATORS
+    // - ant_mine: Subterranean tunnels & chambers (Stage 2, 10, 16)
+    // - open_wilds: Wide open wilderness with obstacle clusters & winding roads (Stage 3, 4, 5, 14, 15)
+    // - island_bridges: Distinct islands linked by narrow bridges over water/lava/sky/swamp (Stage 6, 7, 8, 11, 12)
+    // - gothic_fortress: Structured courtyards, fortified stone walls & grand gates (Stage 9, 13, 17, 18)
+    // - cosmic_fracture: Shattered planetary shards & luminous starlight causeways (Stage 19, 20)
     // =========================================================================
-    tiles.fill(TILE.WALL);
-    zoneGrid.fill(1);
-
-    const chambers = [
-      { x: campCenter.x, y: campCenter.y, r: 6.2, zone: 0, tile: TILE.CAMP },
-      { x: bossCenter.x, y: bossCenter.y, r: 7.5, zone: 4, tile: TILE.BOSS }
-    ];
-
     const maxDist = Math.hypot(bossCenter.x - campCenter.x, bossCenter.y - campCenter.y);
-    let tries = 0;
-    while (chambers.length < 24 && tries < 320) {
-      tries++;
-      const cx = 7 + Math.floor(rng() * (w - 14));
-      const cy = 7 + Math.floor(rng() * (h - 14));
-      if (chambers.some((c) => Math.hypot(c.x - cx, c.y - cy) < 10.5)) continue;
-      const progress = Math.hypot(cx - campCenter.x, cy - campCenter.y) / maxDist;
-      const z = progress >= 0.68 ? 3 : progress >= 0.36 ? 2 : 1;
-      chambers.push({ x: cx, y: cy, r: 3.6 + rng() * 2.8, zone: z, tile: TILE.FLOOR });
-    }
 
-    for (const c of chambers) {
-      carveCircle(tiles, zoneGrid, w, h, c.x, c.y, c.r, c.tile, c.zone);
-    }
+    const carveStraightBridge = (x0, y0, x1, y1, radius, tileVal, zoneIdx) => {
+      const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2 + 1;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const cx = Math.round(x0 + (x1 - x0) * t);
+        const cy = Math.round(y0 + (y1 - y0) * t);
+        carveCircle(tiles, zoneGrid, w, h, cx, cy, radius, tileVal, zoneIdx);
+      }
+    };
 
-    const connected = [chambers[0]];
-    const remaining = chambers.slice(1);
-    while (remaining.length > 0) {
-      let bestDist = Infinity;
-      let bestA = null;
-      let bestBIdx = 0;
-      for (const a of connected) {
-        for (let i = 0; i < remaining.length; i++) {
-          const d = Math.hypot(a.x - remaining[i].x, a.y - remaining[i].y);
-          if (d < bestDist) { bestDist = d; bestA = a; bestBIdx = i; }
+    if (stage.mapType === 'open_wilds') {
+      tiles.fill(TILE.FLOOR);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (x <= 2 || y <= 2 || x >= w - 3 || y >= h - 3) {
+            tiles[y * w + x] = TILE.WALL;
+          } else {
+            const dCamp = Math.hypot(x - campCenter.x, y - campCenter.y);
+            const dBoss = Math.hypot(x - bossCenter.x, y - bossCenter.y);
+            const prog = dCamp / maxDist;
+            if (dCamp <= 9) zoneGrid[y * w + x] = 0;
+            else if (dBoss <= 11) zoneGrid[y * w + x] = 4;
+            else if (prog < 0.36) zoneGrid[y * w + x] = 1;
+            else if (prog < 0.68) zoneGrid[y * w + x] = 2;
+            else zoneGrid[y * w + x] = 3;
+          }
         }
       }
-      const b = remaining.splice(bestBIdx, 1)[0];
-      connected.push(b);
-      const tz = Math.min(3, Math.max(1, Math.round((bestA.zone + b.zone) / 2)));
-      carveTunnel(tiles, zoneGrid, w, h, bestA.x, bestA.y, b.x, b.y, 1.9, TILE.PATH, rng, tz);
-    }
 
-    for (let i = 0; i < 12; i++) {
-      const a = chambers[Math.floor(rng() * chambers.length)];
-      const b = chambers[Math.floor(rng() * chambers.length)];
-      if (a !== b && Math.hypot(a.x - b.x, a.y - b.y) < 28) {
-        carveTunnel(tiles, zoneGrid, w, h, a.x, a.y, b.x, b.y, 1.6, TILE.FLOOR, rng, Math.min(3, Math.max(1, a.zone)));
+      // Organic obstacle clusters (trees, dunes, ice ridges, basalt spires)
+      for (let i = 0; i < 115; i++) {
+        const cx = 6 + Math.floor(rng() * (w - 12));
+        const cy = 6 + Math.floor(rng() * (h - 12));
+        const z = zoneGrid[cy * w + cx];
+        if (z === 0 || z === 4) continue;
+        const rad = 1.6 + rng() * 2.5;
+        const wt = rng() < 0.16 ? TILE.ACCENT_WALL : TILE.WALL;
+        carveCircle(tiles, zoneGrid, w, h, cx, cy, rad, wt, null);
       }
+
+      // Winding main highway & side trail connecting Safe Camp -> Waypoints -> Boss Arena
+      const wp1 = { x: Math.round(w * 0.36 + (rng() - 0.5) * 10), y: Math.round(h * 0.72 + (rng() - 0.5) * 10) };
+      const wp2 = { x: Math.round(w * 0.54 + (rng() - 0.5) * 12), y: Math.round(h * 0.45 + (rng() - 0.5) * 10) };
+      const wp3 = { x: Math.round(w * 0.76 + (rng() - 0.5) * 8), y: Math.round(h * 0.34 + (rng() - 0.5) * 8) };
+      carveTunnel(tiles, zoneGrid, w, h, campCenter.x, campCenter.y, wp1.x, wp1.y, 2.2, TILE.PATH, rng);
+      carveTunnel(tiles, zoneGrid, w, h, wp1.x, wp1.y, wp2.x, wp2.y, 2.2, TILE.PATH, rng);
+      carveTunnel(tiles, zoneGrid, w, h, wp2.x, wp2.y, wp3.x, wp3.y, 2.2, TILE.PATH, rng);
+      carveTunnel(tiles, zoneGrid, w, h, wp3.x, wp3.y, bossCenter.x, bossCenter.y, 2.3, TILE.PATH, rng);
+
+      carveCircle(tiles, zoneGrid, w, h, campCenter.x, campCenter.y, 7.2, TILE.CAMP, 0);
+      carveRing(tiles, zoneGrid, w, h, bossCenter.x, bossCenter.y, 8.6, 10.2, TILE.STONE_WALL, 4);
+      carveCircle(tiles, zoneGrid, w, h, bossCenter.x, bossCenter.y, 8.5, TILE.BOSS, 4);
+      // Open wide Boss Arena entrance from road
+      carveStraightBridge(wp3.x, wp3.y, bossCenter.x, bossCenter.y, 2.6, TILE.BOSS, 4);
+    } else if (stage.mapType === 'island_bridges' || stage.mapType === 'cosmic_fracture') {
+      const isCosmic = stage.mapType === 'cosmic_fracture';
+      tiles.fill(TILE.WALL);
+      zoneGrid.fill(1);
+
+      const islands = [
+        { x: campCenter.x, y: campCenter.y, r: 7.0, zone: 0, tile: TILE.CAMP },
+        { x: bossCenter.x, y: bossCenter.y, r: 9.0, zone: 4, tile: TILE.BOSS }
+      ];
+
+      let tries = 0;
+      const targetIslands = isCosmic ? 20 : 17;
+      while (islands.length < targetIslands && tries < 360) {
+        tries++;
+        const cx = 9 + Math.floor(rng() * (w - 18));
+        const cy = 9 + Math.floor(rng() * (h - 18));
+        if (islands.some((c) => Math.hypot(c.x - cx, c.y - cy) < 14.5)) continue;
+        const progress = Math.hypot(cx - campCenter.x, cy - campCenter.y) / maxDist;
+        const z = progress >= 0.68 ? 3 : progress >= 0.36 ? 2 : 1;
+        islands.push({ x: cx, y: cy, r: 5.0 + rng() * 3.2, zone: z, tile: TILE.FLOOR });
+      }
+
+      for (const isl of islands) {
+        carveCircle(tiles, zoneGrid, w, h, isl.x, isl.y, isl.r, isl.tile, isl.zone);
+        // Add small thematic center ornament / shard edge for Stage 20 Void End
+        if (isCosmic && stage.id === 20 && isl.zone >= 1 && isl.zone <= 3 && rng() < 0.45) {
+          carveCircle(tiles, zoneGrid, w, h, isl.x, isl.y, 2.2, TILE.CAMP, isl.zone);
+        }
+      }
+
+      // Connect all islands via MST clean bridges (narrow bridges feel awesome over ocean/lava/void!)
+      const connected = [islands[0]];
+      const remaining = islands.slice(1);
+      while (remaining.length > 0) {
+        let bestDist = Infinity;
+        let bestA = null;
+        let bestBIdx = 0;
+        for (const a of connected) {
+          for (let i = 0; i < remaining.length; i++) {
+            const d = Math.hypot(a.x - remaining[i].x, a.y - remaining[i].y);
+            if (d < bestDist) { bestDist = d; bestA = a; bestBIdx = i; }
+          }
+        }
+        const b = remaining.splice(bestBIdx, 1)[0];
+        connected.push(b);
+        const tz = Math.min(3, Math.max(1, Math.round((bestA.zone + b.zone) / 2)));
+        carveStraightBridge(bestA.x, bestA.y, b.x, b.y, isCosmic ? 1.8 : 1.7, TILE.PATH, tz);
+      }
+
+      // Extra loop bridges so the player has flanking routes
+      for (let i = 0; i < 6; i++) {
+        const a = islands[Math.floor(rng() * islands.length)];
+        const b = islands[Math.floor(rng() * islands.length)];
+        if (a !== b && Math.hypot(a.x - b.x, a.y - b.y) < 30) {
+          carveStraightBridge(a.x, a.y, b.x, b.y, 1.6, TILE.PATH, Math.min(3, Math.max(1, a.zone)));
+        }
+      }
+
+      carveCircle(tiles, zoneGrid, w, h, campCenter.x, campCenter.y, 6.8, TILE.CAMP, 0);
+      carveCircle(tiles, zoneGrid, w, h, bossCenter.x, bossCenter.y, 8.8, TILE.BOSS, 4);
+    } else if (stage.mapType === 'gothic_fortress') {
+      tiles.fill(TILE.FLOOR);
+      const wallTile = stage.wallStyle === 'hell' ? TILE.GOBLIN_WALL : TILE.STONE_WALL;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          if (x <= 2 || y <= 2 || x >= w - 3 || y >= h - 3) {
+            tiles[y * w + x] = wallTile;
+          } else {
+            const dCamp = Math.hypot(x - campCenter.x, y - campCenter.y);
+            const dBoss = Math.hypot(x - bossCenter.x, y - bossCenter.y);
+            const prog = dCamp / maxDist;
+            if (dCamp <= 9) zoneGrid[y * w + x] = 0;
+            else if (dBoss <= 12) zoneGrid[y * w + x] = 4;
+            else if (prog < 0.36) zoneGrid[y * w + x] = 1;
+            else if (prog < 0.68) zoneGrid[y * w + x] = 2;
+            else zoneGrid[y * w + x] = 3;
+          }
+        }
+      }
+
+      // Grand ruined fortress walls dividing courtyards with wide open gateways
+      const wallXs = [Math.round(w * 0.34), Math.round(w * 0.66)];
+      for (const wx of wallXs) {
+        for (let y = 3; y < h - 3; y++) {
+          tiles[y * w + wx] = wallTile;
+          tiles[y * w + wx + 1] = wallTile;
+        }
+        // Carve 3 generous gates through each fortress wall
+        for (const gy of [Math.round(h * 0.22), Math.round(h * 0.52), Math.round(h * 0.8)]) {
+          carveCircle(tiles, zoneGrid, w, h, wx, gy, 3.4, TILE.PATH, null);
+        }
+      }
+      const wallY = Math.round(h * 0.5);
+      for (let x = 3; x < w - 3; x++) {
+        tiles[wallY * w + x] = wallTile;
+      }
+      for (const gx of [Math.round(w * 0.18), Math.round(w * 0.5), Math.round(w * 0.82)]) {
+        carveCircle(tiles, zoneGrid, w, h, gx, wallY, 3.6, TILE.PATH, null);
+      }
+
+      // Symmetrical cathedral pillars inside courtyards
+      for (let py = 12; py < h - 12; py += 12) {
+        for (let px = 12; px < w - 12; px += 14) {
+          if (zoneGrid[py * w + px] === 0 || zoneGrid[py * w + px] === 4) continue;
+          if (tiles[py * w + px] === TILE.FLOOR) {
+            carveCircle(tiles, zoneGrid, w, h, px, py, 1.3, wallTile, null);
+          }
+        }
+      }
+
+      // Grand royal avenue from Safe Sanctuary -> Boss Sanctum
+      carveStraightBridge(campCenter.x, campCenter.y, Math.round(w * 0.5), Math.round(h * 0.52), 2.3, TILE.PATH, null);
+      carveStraightBridge(Math.round(w * 0.5), Math.round(h * 0.52), bossCenter.x, bossCenter.y, 2.3, TILE.PATH, null);
+
+      carveCircle(tiles, zoneGrid, w, h, campCenter.x, campCenter.y, 7.2, TILE.CAMP, 0);
+      carveRing(tiles, zoneGrid, w, h, bossCenter.x, bossCenter.y, 9.2, 10.8, wallTile, 4);
+      carveCircle(tiles, zoneGrid, w, h, bossCenter.x, bossCenter.y, 9.0, TILE.BOSS, 4);
+      carveStraightBridge(bossCenter.x - 11, bossCenter.y + 8, bossCenter.x, bossCenter.y, 3.0, TILE.BOSS, 4);
+    } else {
+      // ant_mine (Stage 2 Dwarf Mines, Stage 10 Clockwork City, Stage 16 Time Temple)
+      tiles.fill(TILE.WALL);
+      zoneGrid.fill(1);
+
+      const chambers = [
+        { x: campCenter.x, y: campCenter.y, r: 6.2, zone: 0, tile: TILE.CAMP },
+        { x: bossCenter.x, y: bossCenter.y, r: 7.8, zone: 4, tile: TILE.BOSS }
+      ];
+
+      let tries = 0;
+      while (chambers.length < 24 && tries < 320) {
+        tries++;
+        const cx = 7 + Math.floor(rng() * (w - 14));
+        const cy = 7 + Math.floor(rng() * (h - 14));
+        if (chambers.some((c) => Math.hypot(c.x - cx, c.y - cy) < 10.5)) continue;
+        const progress = Math.hypot(cx - campCenter.x, cy - campCenter.y) / maxDist;
+        const z = progress >= 0.68 ? 3 : progress >= 0.36 ? 2 : 1;
+        chambers.push({ x: cx, y: cy, r: 3.6 + rng() * 2.8, zone: z, tile: TILE.FLOOR });
+      }
+
+      for (const c of chambers) {
+        carveCircle(tiles, zoneGrid, w, h, c.x, c.y, c.r, c.tile, c.zone);
+      }
+
+      const connected = [chambers[0]];
+      const remaining = chambers.slice(1);
+      while (remaining.length > 0) {
+        let bestDist = Infinity;
+        let bestA = null;
+        let bestBIdx = 0;
+        for (const a of connected) {
+          for (let i = 0; i < remaining.length; i++) {
+            const d = Math.hypot(a.x - remaining[i].x, a.y - remaining[i].y);
+            if (d < bestDist) { bestDist = d; bestA = a; bestBIdx = i; }
+          }
+        }
+        const b = remaining.splice(bestBIdx, 1)[0];
+        connected.push(b);
+        const tz = Math.min(3, Math.max(1, Math.round((bestA.zone + b.zone) / 2)));
+        carveTunnel(tiles, zoneGrid, w, h, bestA.x, bestA.y, b.x, b.y, 1.9, TILE.PATH, rng, tz);
+      }
+
+      for (let i = 0; i < 12; i++) {
+        const a = chambers[Math.floor(rng() * chambers.length)];
+        const b = chambers[Math.floor(rng() * chambers.length)];
+        if (a !== b && Math.hypot(a.x - b.x, a.y - b.y) < 28) {
+          carveTunnel(tiles, zoneGrid, w, h, a.x, a.y, b.x, b.y, 1.6, TILE.FLOOR, rng, Math.min(3, Math.max(1, a.zone)));
+        }
+      }
+
+      carveCircle(tiles, zoneGrid, w, h, campCenter.x, campCenter.y, 5.8, TILE.CAMP, 0);
+      carveCircle(tiles, zoneGrid, w, h, bossCenter.x, bossCenter.y, 7.6, TILE.BOSS, 4);
     }
 
-    carveCircle(tiles, zoneGrid, w, h, campCenter.x, campCenter.y, 5.8, TILE.CAMP, 0);
-    carveCircle(tiles, zoneGrid, w, h, bossCenter.x, bossCenter.y, 7.2, TILE.BOSS, 4);
-
+    // Themed Safe Camp NPCs
+    const npcPrefix = stage.campNpcPrefix || (stage.id === 2 ? '드워프' : '전초기지');
     npcs.push(
-      { id: 'campfire', kind: 'campfire', name: '드워프 화로', sprite: 'campfire', x: campCenter.x * TILE_SIZE, y: campCenter.y * TILE_SIZE, tab: 'rest' },
-      { id: 'merchant', kind: 'merchant', name: '드워프 상인', sprite: 'npc_merchant', x: (campCenter.x - 2.8) * TILE_SIZE, y: (campCenter.y - 1.4) * TILE_SIZE, tab: 'shop' },
-      { id: 'smith', kind: 'smith', name: '룬 대장장이', sprite: 'npc_smith', x: (campCenter.x + 2.8) * TILE_SIZE, y: (campCenter.y - 1.4) * TILE_SIZE, tab: 'smith' }
+      { id: 'campfire', kind: 'campfire', name: `${npcPrefix} 모닥불`, sprite: 'campfire', x: campCenter.x * TILE_SIZE, y: campCenter.y * TILE_SIZE, tab: 'rest' },
+      { id: 'merchant', kind: 'merchant', name: `${npcPrefix} 상인`, sprite: 'npc_merchant', x: (campCenter.x - 2.8) * TILE_SIZE, y: (campCenter.y - 1.4) * TILE_SIZE, tab: 'shop' },
+      { id: 'smith', kind: 'smith', name: `${npcPrefix} 대장장이`, sprite: 'npc_smith', x: (campCenter.x + 2.8) * TILE_SIZE, y: (campCenter.y - 1.4) * TILE_SIZE, tab: 'smith' }
     );
 
-    const findMineSpot = (z, existing = [], minSep = 110) => {
-      for (let t = 0; t < 240; t++) {
+    const findZoneSpot = (z, existing = [], minSep = 105) => {
+      for (let t = 0; t < 260; t++) {
         const tx = 4 + Math.floor(rng() * (w - 8));
         const ty = 4 + Math.floor(rng() * (h - 8));
         if (!isWalkableTile(tiles[ty * w + tx]) || zoneGrid[ty * w + tx] !== z) continue;
@@ -610,25 +793,43 @@ export function generateWorldMap(stage, seed = Math.floor(Math.random() * 1e9)) 
 
     for (const plan of [{ z: 1, c: 5, r: false }, { z: 2, c: 5, r: false }, { z: 2, c: 2, r: true }, { z: 3, c: 5, r: false }, { z: 3, c: 3, r: true }]) {
       for (let i = 0; i < plan.c; i++) {
-        const pos = findMineSpot(plan.z, chests, 160);
+        const pos = findZoneSpot(plan.z, chests, 155);
         if (pos) chests.push({ id: `chest_${chestId++}`, x: pos.x, y: pos.y, tier: plan.z, rare: plan.r, hidden: plan.r, opened: false });
       }
     }
 
-    for (const [z, count] of [[1, 18], [2, 20], [3, 18]]) {
-      const pool = stage.zones[z].enemies || [];
+    const densityBoost = stage.mapType === 'open_wilds' || stage.mapType === 'gothic_fortress' ? 24 : 20;
+    for (const [z, count] of [[1, densityBoost], [2, densityBoost + 4], [3, densityBoost + 2]]) {
+      const pool = (stage.zones[z] && stage.zones[z].enemies) || [];
+      if (pool.length === 0) continue;
       for (let i = 0; i < count; i++) {
-        const pos = findMineSpot(z, enemies, 95);
+        const pos = findZoneSpot(z, enemies, 92);
         if (pos) enemies.push(createEnemyInstance(pool[Math.floor(rng() * pool.length)], pos.x, pos.y, z, `e_${enemyUid++}`));
       }
     }
-    for (const ez of [2, 3]) {
-      const pos = findMineSpot(ez, enemies, 140);
-      if (pos) enemies.push(createEnemyInstance(stage.eliteId, pos.x, pos.y, ez, `e_${enemyUid++}`));
+    if (stage.eliteId) {
+      for (const ez of [2, 3]) {
+        const pos = findZoneSpot(ez, enemies, 140);
+        if (pos) enemies.push(createEnemyInstance(stage.eliteId, pos.x, pos.y, ez, `e_${enemyUid++}`));
+      }
     }
     enemies.push(createEnemyInstance(stage.bossId, bossCenter.x * TILE_SIZE, bossCenter.y * TILE_SIZE, 4, `e_${enemyUid++}`));
 
-    for (let i = 0; i < 240; i++) {
+    // Thematic Floor Decor Props
+    const dStyle = stage.decorStyle || (stage.id === 2 ? 'crystal' : 'pebble');
+    const decorPalettes = {
+      flower: ['#fde047', '#f472b6', '#4ade80'],
+      cactus: ['#4ade80', '#22c55e', '#d97706'],
+      snow: ['#e0f2fe', '#bae6fd', '#ffffff'],
+      ember: ['#f97316', '#ef4444', '#facc15'],
+      bone: ['#e2e8f0', '#cbd5e1', '#94a3b8'],
+      gear: ['#f59e0b', '#d97706', '#94a3b8'],
+      star: ['#38bdf8', '#e879f9', '#fef08a', '#ffffff'],
+      crystal: ['#38bdf8', '#c084fc', '#fde047'],
+      pebble: ['#64748b', '#94a3b8']
+    };
+    const dColors = decorPalettes[dStyle] || decorPalettes.pebble;
+    for (let i = 0; i < 260; i++) {
       const tx = 3 + Math.floor(rng() * (w - 6));
       const ty = 3 + Math.floor(rng() * (h - 6));
       if (isWalkableTile(tiles[ty * w + tx])) {
@@ -636,8 +837,8 @@ export function generateWorldMap(stage, seed = Math.floor(Math.random() * 1e9)) 
         decor.push({
           x: tx * TILE_SIZE + rng() * TILE_SIZE,
           y: ty * TILE_SIZE + rng() * TILE_SIZE,
-          kind: z === 3 ? 'crystal' : 'pebble',
-          color: z === 3 ? (rng() < 0.5 ? '#38bdf8' : '#c084fc') : '#64748b'
+          kind: stage.id === 2 ? (z === 3 ? 'crystal' : 'pebble') : dStyle,
+          color: dColors[Math.floor(rng() * dColors.length)]
         });
       }
     }

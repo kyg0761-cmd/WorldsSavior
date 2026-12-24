@@ -606,6 +606,252 @@ const SPRITE_DEFS = {
   }
 };
 
+// === ARCHETYPE PIXEL GRIDS FOR STAGES 3 ~ 20 MONSTERS & BOSSES ===
+const ARCH_GRIDS = {
+  knight: [
+    '....oooooooo....',
+    '...oohhhhhhoo...',
+    '..ohhhhlhhhhho..',
+    '..ohheohheohho..',
+    '...ohhhhhhhho.s.',
+    '..ooaaaaaaaaao.s',
+    '.oaaammmmmmaaao.',
+    '.oaaammmmmmaaa.b',
+    '.oaaaaaaaaaaao.b',
+    '..oaaaaaaaaao...',
+    '...odddo.dddo...',
+    '...odddo.dddo...',
+    '...oooo..oooo...',
+    '................',
+    '................',
+    '................'
+  ],
+  archer: [
+    '....oooooo......',
+    '...ohhhhhho..b..',
+    '..ohhhhhhhho..b.',
+    '..oheohheoho...b',
+    '...ohhhhhho....b',
+    '..ooccccccoo...b',
+    '..occcmmccco..b.',
+    '..occcccccco.b..',
+    '...occcccco.....',
+    '...oddo.ddo.....',
+    '...oddo.ddo.....',
+    '...ooo..ooo.....',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  mage: [
+    '......oooo...m..',
+    '.....ohhhho.mm..',
+    '....ohhhhhho.b..',
+    '...ohheohheo.b..',
+    '....ohhhhhho.b..',
+    '...ooppppppo.b..',
+    '..opppmmmmppob..',
+    '..oppppppppo.b..',
+    '..opppmmmmpo....',
+    '..oppppppppo....',
+    '...opp..ppo.....',
+    '...ooo..ooo.....',
+    '................',
+    '................',
+    '................',
+    '................'
+  ],
+  beast: [
+    '................',
+    '................',
+    '..oo......oo....',
+    '.ohhoooooohho...',
+    '.ohhhhhhhhhho...',
+    '.ohheohheohho...',
+    '.ohhhmmmmhhho...',
+    '..oohhhhhhoo....',
+    '.ohhddddddhho...',
+    '.ohddddddddho...',
+    '.ohdo.oo.odho...',
+    '.odo..oo..odo...',
+    '.oo........oo...',
+    '................',
+    '................',
+    '................'
+  ],
+  giant: [
+    '...oooooooooo...',
+    '..ohhhhhhhhhho..',
+    '.ohhllhhhhllhho.',
+    '.ohheohhhheohho.',
+    '..ohhhhhhhhhho..',
+    '.ooooddddddoooo.',
+    'ohhhhoommoohhhho',
+    'ohhllmmmmmmllhho',
+    'ohhhhoommoohhhho',
+    'odddohhhhhhodddo',
+    '.oo.ohddddho.oo.',
+    '....ohddo.ho....',
+    '...ohddo.odho...',
+    '...odddo.dddo...',
+    '...oooo..oooo...',
+    '................'
+  ],
+  dragon: [
+    '.oo..........oo.',
+    'ohho..oooo..ohho',
+    'ohhhoohhhhoohhho',
+    '.ohhhheohehhhho.',
+    '.oohhhhhhhhhhoo.',
+    '..ohhhmmmmhhho..',
+    '.ohhddddddddhho.',
+    'ohhddmmmmmmddhho',
+    'ohhdhddddddhdhho',
+    '.oo.ohddddho.oo.',
+    '....ohddddho....',
+    '...ohdo..odho...',
+    '...oddo..dddo...',
+    '..oooo....oooo..',
+    '................',
+    '................'
+  ],
+  boss_lord: [
+    '...m..mm..m.....',
+    '..ommmhhmmmo....',
+    '..ohhhhhhhho....',
+    '.ohhoooooohho...',
+    '.ohhhhhhhhhho...',
+    '.ohheohheohho.ss',
+    '..ohhhhhhhho..ss',
+    '.ooppppppppoo.mm',
+    '.opppmmmmpppo.ss',
+    '.oppppppppppo...',
+    '.opppddddpppo...',
+    '.oppppppppppo...',
+    '..odddo.odddo...',
+    '..odddo.odddo...',
+    '..oooo...oooo...',
+    '................'
+  ]
+};
+
+// Theme-matched color palettes for all Stages 3~20 sprites!
+const EXTRA_SPRITE_SPECS = {
+  // Stage 3: Elf World Tree Forest
+  treant_corrupt: ['giant', { o: '#0f172a', h: '#5c4033', l: '#16a34a', d: '#3b2416', e: '#a855f7', m: '#22c55e' }],
+  forest_spider: ['beast', { o: '#090d14', h: '#1e1b4b', d: '#312e81', e: '#84cc16', m: '#4ade80' }],
+  dark_elf_archer: ['archer', { o: '#0f172a', h: '#6b21a8', c: '#1e1b4b', d: '#3b0764', e: '#f43f5e', m: '#c084fc', b: '#78350f' }],
+  treant_elite: ['giant', { o: '#090d14', h: '#3f2a1d', l: '#4ade80', d: '#271811', e: '#facc15', m: '#a855f7' }],
+  boss_briar_queen: ['boss_lord', { o: '#090d14', h: '#4ade80', p: '#581c87', d: '#14532d', e: '#fde047', m: '#c084fc', s: '#86efac' }],
+  // Stage 4: Sun Desert
+  mummy_warrior: ['knight', { o: '#1c1917', h: '#e7e5e4', l: '#fef3c7', a: '#d6d3d1', d: '#a8a29e', e: '#ef4444', m: '#facc15', s: '#fde047', b: '#92400e' }],
+  desert_scorpion: ['beast', { o: '#1c1917', h: '#b45309', d: '#78350f', e: '#fef08a', m: '#f59e0b' }],
+  sand_bandit: ['archer', { o: '#1c1917', h: '#d97706', c: '#92400e', d: '#451a03', e: '#fef08a', m: '#fde047', b: '#78350f' }],
+  anubis_guard: ['giant', { o: '#0f172a', h: '#1e293b', l: '#facc15', d: '#0f172a', e: '#38bdf8', m: '#eab308' }],
+  boss_pharaoh_lich: ['boss_lord', { o: '#0f172a', h: '#facc15', p: '#1e3a8a', d: '#92400e', e: '#38bdf8', m: '#fef08a', s: '#facc15' }],
+  // Stage 5: Frost Tundra
+  frost_wolf: ['beast', { o: '#0f172a', h: '#e2e8f0', d: '#94a3b8', e: '#38bdf8', m: '#bae6fd' }],
+  snow_yeti: ['giant', { o: '#0f172a', h: '#f1f5f9', l: '#bae6fd', d: '#94a3b8', e: '#0ea5e9', m: '#38bdf8' }],
+  ice_witch: ['mage', { o: '#0f172a', h: '#e0f2fe', p: '#0369a1', e: '#38bdf8', m: '#7dd3fc', b: '#bae6fd' }],
+  frost_champion: ['giant', { o: '#0f172a', h: '#64748b', l: '#7dd3fc', d: '#334155', e: '#38bdf8', m: '#e0f2fe' }],
+  boss_frost_giant: ['boss_lord', { o: '#0f172a', h: '#7dd3fc', p: '#1e3a8a', d: '#0369a1', e: '#ffffff', m: '#38bdf8', s: '#e0f2fe' }],
+  // Stage 6: Poison Swamp
+  lizardman: ['knight', { o: '#0f172a', h: '#65a30d', l: '#a3e635', a: '#3f6212', d: '#365314', e: '#facc15', m: '#84cc16', s: '#cbd5e1', b: '#78350f' }],
+  poison_toad: ['beast', { o: '#0f172a', h: '#4d7c0f', d: '#365314', e: '#facc15', m: '#a3e635' }],
+  hydra_spawn: ['dragon', { o: '#0f172a', h: '#22c55e', d: '#15803d', e: '#facc15', m: '#84cc16' }],
+  swamp_witch: ['mage', { o: '#0f172a', h: '#4ade80', p: '#14532d', e: '#fde047', m: '#a3e635', b: '#78350f' }],
+  boss_hydra: ['dragon', { o: '#090d14', h: '#84cc16', d: '#14532d', e: '#ef4444', m: '#fde047' }],
+  // Stage 7: Pirate Archipelago
+  pirate_blade: ['knight', { o: '#0f172a', h: '#dc2626', l: '#fbd38d', a: '#1e293b', d: '#0f172a', e: '#ffffff', m: '#facc15', s: '#e2e8f0', b: '#78350f' }],
+  pirate_bomber: ['archer', { o: '#0f172a', h: '#1e293b', c: '#991b1b', d: '#450a0a', e: '#facc15', m: '#f97316', b: '#475569' }],
+  siren_mage: ['mage', { o: '#0f172a', h: '#38bdf8', p: '#0e7490', e: '#fef08a', m: '#67e8f9', b: '#0284c7' }],
+  pirate_captain: ['boss_lord', { o: '#0f172a', h: '#ef4444', p: '#1e293b', d: '#7c2d12', e: '#fde047', m: '#facc15', s: '#f8fafc' }],
+  boss_kraken: ['dragon', { o: '#041c24', h: '#06b6d4', d: '#164e63', e: '#facc15', m: '#67e8f9' }],
+  // Stage 8: Volcano Fortress
+  salamander: ['beast', { o: '#1c0c0a', h: '#ea580c', d: '#9a3412', e: '#fef08a', m: '#facc15' }],
+  fire_elemental: ['mage', { o: '#240b08', h: '#f97316', p: '#dc2626', e: '#fef08a', m: '#fde047', b: '#f97316' }],
+  lava_knight: ['knight', { o: '#0f172a', h: '#1c1917', l: '#f97316', a: '#292524', d: '#44403c', e: '#facc15', m: '#ef4444', s: '#fb923c', b: '#7c2d12' }],
+  obsidian_giant: ['giant', { o: '#090d14', h: '#292524', l: '#f97316', d: '#1c1917', e: '#fde047', m: '#ef4444' }],
+  boss_ifrit: ['boss_lord', { o: '#1c0c0a', h: '#f97316', p: '#7f1d1d', d: '#450a0a', e: '#fef08a', m: '#fde047', s: '#fb923c' }],
+  // Stage 9: Ruined Undead Empire
+  skeleton_soldier: ['knight', { o: '#0f172a', h: '#f1f5f9', l: '#ffffff', a: '#475569', d: '#334155', e: '#a855f7', m: '#cbd5e1', s: '#e2e8f0', b: '#64748b' }],
+  crypt_ghoul: ['beast', { o: '#0f172a', h: '#64748b', d: '#334155', e: '#c084fc', m: '#94a3b8' }],
+  death_knight: ['knight', { o: '#090d14', h: '#1e1b4b', l: '#a855f7', a: '#0f172a', d: '#1e293b', e: '#38bdf8', m: '#7c3aed', s: '#c084fc', b: '#312e81' }],
+  bone_warden: ['dragon', { o: '#0f172a', h: '#e2e8f0', d: '#64748b', e: '#a855f7', m: '#c084fc' }],
+  boss_archlich: ['boss_lord', { o: '#090d14', h: '#e2e8f0', p: '#4c1d95', d: '#1e1b4b', e: '#38bdf8', m: '#c084fc', s: '#a855f7' }],
+  // Stage 10: Clockwork City
+  clock_soldier: ['knight', { o: '#1c1917', h: '#d97706', l: '#fde047', a: '#78350f', d: '#451a03', e: '#38bdf8', m: '#f59e0b', s: '#cbd5e1', b: '#92400e' }],
+  steam_drone: ['beast', { o: '#1c1917', h: '#94a3b8', d: '#475569', e: '#f59e0b', m: '#facc15' }],
+  mad_engineer: ['mage', { o: '#1c1917', h: '#fbbf24', p: '#78350f', e: '#38bdf8', m: '#f97316', b: '#94a3b8' }],
+  brass_colossus: ['giant', { o: '#1c1917', h: '#b45309', l: '#fde047', d: '#78350f', e: '#38bdf8', m: '#f59e0b' }],
+  boss_clock_titan: ['boss_lord', { o: '#1c1917', h: '#f59e0b', p: '#78350f', d: '#451a03', e: '#38bdf8', m: '#fef08a', s: '#fbbf24' }],
+  // Stage 11: Sky Floating Islands
+  sky_harpy: ['archer', { o: '#0f172a', h: '#f8fafc', c: '#38bdf8', d: '#0284c7', e: '#facc15', m: '#bae6fd', b: '#e2e8f0' }],
+  sky_griffin: ['dragon', { o: '#0f172a', h: '#f8fafc', d: '#d97706', e: '#38bdf8', m: '#facc15' }],
+  storm_elemental: ['mage', { o: '#0f172a', h: '#7dd3fc', p: '#1d4ed8', e: '#fef08a', m: '#fde047', b: '#38bdf8' }],
+  storm_valkyrie: ['knight', { o: '#0f172a', h: '#f8fafc', l: '#fde047', a: '#3b82f6', d: '#1d4ed8', e: '#38bdf8', m: '#fef08a', s: '#e0f2fe', b: '#facc15' }],
+  boss_thunderbird: ['dragon', { o: '#0f172a', h: '#38bdf8', d: '#1d4ed8', e: '#ffffff', m: '#fde047' }],
+  // Stage 12: Atlantis
+  deep_merfolk: ['knight', { o: '#041c24', h: '#2dd4bf', l: '#99f6e4', a: '#0f766e', d: '#115e59', e: '#facc15', m: '#5eead4', s: '#38bdf8', b: '#14b8a6' }],
+  electric_eel: ['beast', { o: '#041c24', h: '#0ea5e9', d: '#0369a1', e: '#fef08a', m: '#38bdf8' }],
+  coral_golem: ['giant', { o: '#041c24', h: '#fb7185', l: '#fda4af', d: '#0f766e', e: '#5eead4', m: '#2dd4bf' }],
+  atlantis_warden: ['giant', { o: '#041c24', h: '#14b8a6', l: '#fde047', d: '#134e4a', e: '#38bdf8', m: '#5eead4' }],
+  boss_leviathan: ['dragon', { o: '#041c24', h: '#14b8a6', d: '#0f766e', e: '#fde047', m: '#38bdf8' }],
+  // Stage 13: Blood Moon Vampire Estate
+  werewolf: ['beast', { o: '#090d14', h: '#475569', d: '#1e293b', e: '#ef4444', m: '#94a3b8' }],
+  gargoyle: ['dragon', { o: '#090d14', h: '#64748b', d: '#334155', e: '#f43f5e', m: '#94a3b8' }],
+  vampire_noble: ['mage', { o: '#090d14', h: '#f1f5f9', p: '#881337', e: '#f43f5e', m: '#e11d48', b: '#1e293b' }],
+  vampire_countess: ['boss_lord', { o: '#090d14', h: '#ffe4e6', p: '#9f1239', d: '#4c0519', e: '#f43f5e', m: '#fb7185', s: '#f8fafc' }],
+  boss_vampire_lord: ['boss_lord', { o: '#090d14', h: '#f8fafc', p: '#4c0519', d: '#0f172a', e: '#ef4444', m: '#e11d48', s: '#fb7185' }],
+  // Stage 14: Giant Plateau
+  plateau_ogre: ['giant', { o: '#1c1917', h: '#a16207', l: '#ca8a04', d: '#713f12', e: '#ef4444', m: '#d97706' }],
+  cyclops: ['giant', { o: '#1c1917', h: '#92400e', l: '#f59e0b', d: '#451a03', e: '#fef08a', m: '#fbbf24' }],
+  rock_giant: ['giant', { o: '#1c1917', h: '#78716c', l: '#a8a29e', d: '#44403c', e: '#f59e0b', m: '#d97706' }],
+  titan_gladiator: ['giant', { o: '#1c1917', h: '#d97706', l: '#fef08a', d: '#78350f', e: '#ef4444', m: '#facc15' }],
+  boss_war_titan: ['boss_lord', { o: '#1c1917', h: '#f59e0b', p: '#7c2d12', d: '#451a03', e: '#fef08a', m: '#fde047', s: '#f8fafc' }],
+  // Stage 15: Dragon Canyon
+  dragonnewt: ['knight', { o: '#1c0c0a', h: '#dc2626', l: '#f87171', a: '#7f1d1d', d: '#450a0a', e: '#fde047', m: '#f97316', s: '#e2e8f0', b: '#78350f' }],
+  canyon_wyvern: ['dragon', { o: '#1c0c0a', h: '#b91c1c', d: '#7f1d1d', e: '#fde047', m: '#f97316' }],
+  fire_whelp: ['dragon', { o: '#1c0c0a', h: '#ef4444', d: '#991b1b', e: '#fef08a', m: '#facc15' }],
+  crimson_drake: ['dragon', { o: '#1c0c0a', h: '#dc2626', d: '#450a0a', e: '#ffffff', m: '#fde047' }],
+  boss_elder_dragon: ['dragon', { o: '#090d14', h: '#ef4444', d: '#7f1d1d', e: '#fef08a', m: '#facc15' }],
+  // Stage 16: Twisted Temple of Time
+  time_wraith: ['mage', { o: '#090d14', h: '#c4b5fd', p: '#4c1d95', e: '#fde047', m: '#a855f7', b: '#eab308' }],
+  phantom_knight: ['knight', { o: '#090d14', h: '#818cf8', l: '#e0e7ff', a: '#312e81', d: '#1e1b4b', e: '#38bdf8', m: '#c084fc', s: '#fde047', b: '#4f46e5' }],
+  time_keeper: ['giant', { o: '#090d14', h: '#6366f1', l: '#fde047', d: '#312e81', e: '#38bdf8', m: '#a855f7' }],
+  chrono_enforcer: ['boss_lord', { o: '#090d14', h: '#a5b4fc', p: '#312e81', d: '#1e1b4b', e: '#fde047', m: '#c084fc', s: '#fde047' }],
+  boss_chrono_warden: ['boss_lord', { o: '#090d14', h: '#fde047', p: '#4c1d95', d: '#1e1b4b', e: '#38bdf8', m: '#c084fc', s: '#fef08a' }],
+  // Stage 17: Fallen Silver Heaven
+  spirit_paladin: ['knight', { o: '#1e293b', h: '#f8fafc', l: '#fef08a', a: '#cbd5e1', d: '#64748b', e: '#38bdf8', m: '#facc15', s: '#ffffff', b: '#eab308' }],
+  light_inquisitor: ['mage', { o: '#1e293b', h: '#fef08a', p: '#e2e8f0', e: '#f59e0b', m: '#facc15', b: '#f8fafc' }],
+  fallen_angel: ['dragon', { o: '#0f172a', h: '#e2e8f0', d: '#334155', e: '#facc15', m: '#a855f7' }],
+  dark_cherub: ['dragon', { o: '#090d14', h: '#94a3b8', d: '#1e1b4b', e: '#fde047', m: '#c084fc' }],
+  boss_seraphim: ['boss_lord', { o: '#0f172a', h: '#f8fafc', p: '#1e1b4b', d: '#475569', e: '#fde047', m: '#facc15', s: '#fef08a' }],
+  // Stage 18: Abyssal Demon Hell
+  hell_imp: ['archer', { o: '#090d14', h: '#ef4444', c: '#7f1d1d', d: '#450a0a', e: '#fde047', m: '#f97316', b: '#991b1b' }],
+  succubus: ['mage', { o: '#090d14', h: '#fb7185', p: '#4c0519', e: '#fef08a', m: '#f43f5e', b: '#881337' }],
+  hell_guard: ['knight', { o: '#090d14', h: '#9f1239', l: '#fb7185', a: '#210509', d: '#4c0519', e: '#fde047', m: '#f43f5e', s: '#fda4af', b: '#881337' }],
+  hell_general: ['giant', { o: '#090d14', h: '#881337', l: '#f43f5e', d: '#4c0519', e: '#fef08a', m: '#ef4444' }],
+  boss_abaddon: ['boss_lord', { o: '#090d14', h: '#f43f5e', p: '#210509', d: '#4c0519', e: '#fef08a', m: '#ef4444', s: '#fb7185' }],
+  // Stage 19: Star Graveyard
+  astral_wraith: ['mage', { o: '#050614', h: '#818cf8', p: '#1e1b4b', e: '#38bdf8', m: '#c084fc', b: '#6366f1' }],
+  comet_spirit: ['beast', { o: '#050614', h: '#38bdf8', d: '#1d4ed8', e: '#ffffff', m: '#fef08a' }],
+  star_sentinel: ['knight', { o: '#050614', h: '#6366f1', l: '#c7d2fe', a: '#1e1b4b', d: '#0f172a', e: '#fef08a', m: '#38bdf8', s: '#e0e7ff', b: '#4f46e5' }],
+  nebula_warden: ['giant', { o: '#050614', h: '#4f46e5', l: '#38bdf8', d: '#1e1b4b', e: '#fef08a', m: '#e879f9' }],
+  boss_astral_dragon: ['dragon', { o: '#050614', h: '#818cf8', d: '#312e81', e: '#fef08a', m: '#38bdf8' }],
+  // Stage 20: Void End Throne
+  void_apostle: ['mage', { o: '#07030d', h: '#e879f9', p: '#2e1065', e: '#ffffff', m: '#f0abfc', b: '#701a75' }],
+  world_shadow: ['knight', { o: '#07030d', h: '#1e1b4b', l: '#e879f9', a: '#090d14', d: '#2e1065', e: '#f43f5e', m: '#a855f7', s: '#e879f9', b: '#4c1d95' }],
+  void_ravager: ['giant', { o: '#07030d', h: '#4a044e', l: '#e879f9', d: '#1b0f2e', e: '#fef08a', m: '#c084fc' }],
+  void_herald: ['dragon', { o: '#07030d', h: '#a21caf', d: '#2e1065', e: '#ffffff', m: '#e879f9' }],
+  boss_void_end: ['boss_lord', { o: '#000000', h: '#e879f9', p: '#1b0f2e', d: '#4a044e', e: '#ffffff', m: '#f0abfc', s: '#38bdf8' }]
+};
+
+for (const [key, [arch, palette]] of Object.entries(EXTRA_SPRITE_SPECS)) {
+  SPRITE_DEFS[key] = { palette, grid: ARCH_GRIDS[arch] };
+}
+
 export class AssetManager {
   constructor() {
     this.sprites = {};

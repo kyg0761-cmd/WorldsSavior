@@ -163,22 +163,53 @@ export class Renderer {
           ctx.fillRect(px + 6, py + 1, 4, 5);
           ctx.fillRect(px + 21, py + 1, 4, 5);
         } else if (t === TILE.ACCENT_WALL) {
-          ctx.fillStyle = stage.id === 1 ? '#1d4ed8' : '#312e81';
+          ctx.fillStyle = pal.accent || (stage.id === 1 ? '#1d4ed8' : '#312e81');
           ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-          ctx.fillStyle = 'rgba(255,255,255,0.16)';
+          ctx.fillStyle = 'rgba(255,255,255,0.2)';
           ctx.fillRect(px + 4, py + 8 + Math.sin(this.time * 2 + tx) * 2, 12, 3);
         } else {
           ctx.fillStyle = pal.wall;
           ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-          if (stage.id === 1) {
-            ctx.fillStyle = '#14532d';
+          const ws = stage.wallStyle || (stage.id === 1 ? 'forest' : 'mine');
+          if (ws === 'forest' || ws === 'swamp') {
+            ctx.fillStyle = pal.wallTop || '#14532d';
             ctx.fillRect(px + 3, py + 2, TILE_SIZE - 6, TILE_SIZE - 8);
-            ctx.fillStyle = '#166534';
+            ctx.fillStyle = pal.wallDetail || '#166534';
             ctx.fillRect(px + 6, py + 4, TILE_SIZE - 12, TILE_SIZE - 14);
+          } else if (ws === 'ocean' || ws === 'abyss_sea') {
+            ctx.fillStyle = pal.wallTop || '#0284c7';
+            const waveY = 8 + Math.sin(this.time * 2.2 + tx * 0.7 + ty * 0.4) * 2.5;
+            ctx.fillRect(px + 4, py + waveY, 14, 3);
+            ctx.fillStyle = 'rgba(255,255,255,0.16)';
+            ctx.fillRect(px + 12, py + waveY + 10, 12, 2);
+          } else if (ws === 'lava' || ws === 'hell') {
+            const glow = 0.45 + 0.35 * Math.sin(this.time * 3 + tx + ty);
+            ctx.fillStyle = pal.wallDetail || '#dc2626';
+            ctx.fillRect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+            ctx.fillStyle = `rgba(251, 146, 60, ${glow})`;
+            ctx.fillRect(px + 5, py + 6, TILE_SIZE - 10, 4);
+            ctx.fillRect(px + 9, py + 18, TILE_SIZE - 14, 4);
+          } else if (ws === 'sky') {
+            ctx.fillStyle = 'rgba(255,255,255,0.22)';
+            const drift = Math.sin(this.time * 0.8 + ty) * 2;
+            ctx.fillRect(px + 4 + drift, py + 6, 18, 8);
+            ctx.fillRect(px + 10 - drift, py + 16, 16, 7);
+          } else if (ws === 'cosmos' || ws === 'void') {
+            const hash = ((tx * 73 + ty * 137) % 19);
+            if (hash < 4) {
+              const tw = 0.4 + 0.6 * Math.abs(Math.sin(this.time * 2.5 + hash + tx));
+              ctx.fillStyle = hash === 0 ? `rgba(232,121,249,${tw})` : `rgba(255,255,255,${tw})`;
+              ctx.fillRect(px + 6 + (hash * 5) % 18, py + 6 + (hash * 7) % 18, 2, 2);
+            }
+          } else if (ws === 'ice') {
+            ctx.fillStyle = pal.wallTop || '#38bdf8';
+            ctx.fillRect(px + 3, py + 3, TILE_SIZE - 6, TILE_SIZE - 8);
+            ctx.fillStyle = 'rgba(255,255,255,0.35)';
+            ctx.fillRect(px + 5, py + 5, 8, 5);
           } else {
-            ctx.fillStyle = '#2d2629';
+            ctx.fillStyle = pal.wallTop || '#2d2629';
             ctx.fillRect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 6);
-            ctx.fillStyle = '#141013';
+            ctx.fillStyle = pal.wallDetail || '#141013';
             ctx.fillRect(px + 2, py + TILE_SIZE - 4, TILE_SIZE - 4, 4);
           }
         }
@@ -191,11 +222,22 @@ export class Renderer {
       const idx = Math.floor(d.y / TILE_SIZE) * world.width + Math.floor(d.x / TILE_SIZE);
       if (world.fog[idx] === 0) continue;
       ctx.fillStyle = d.color;
-      if (d.kind === 'crystal') {
+      if (d.kind === 'crystal' || d.kind === 'cactus') {
         ctx.fillRect(d.x - 2, d.y - 5, 4, 8);
-        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.fillStyle = 'rgba(255,255,255,0.45)';
         ctx.fillRect(d.x - 1, d.y - 4, 2, 3);
-      } else if (d.kind === 'flower') {
+      } else if (d.kind === 'star' || d.kind === 'ember') {
+        ctx.fillRect(d.x - 1, d.y - 3, 2, 6);
+        ctx.fillRect(d.x - 3, d.y - 1, 6, 2);
+      } else if (d.kind === 'gear') {
+        ctx.fillRect(d.x - 3, d.y - 3, 6, 6);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(d.x - 1, d.y - 1, 2, 2);
+      } else if (d.kind === 'bone') {
+        ctx.fillRect(d.x - 4, d.y - 1, 8, 2);
+        ctx.fillRect(d.x - 4, d.y - 2, 2, 4);
+        ctx.fillRect(d.x + 2, d.y - 2, 2, 4);
+      } else if (d.kind === 'flower' || d.kind === 'snow') {
         ctx.fillRect(d.x - 2, d.y - 2, 4, 4);
       } else {
         ctx.fillRect(d.x - 2, d.y - 1, 5, 2);

@@ -3130,6 +3130,80 @@ export class GameEngine {
             }
           }
           continue;
+        } else if (e.ai === 'boss_ring_barrage') {
+          e.specialTimer = 4.2;
+          if (Math.random() < 0.5) {
+            for (let k = 0; k < 12; k++) {
+              const a = (Math.PI * 2 * k) / 12 + angle;
+              this.projectiles.push({
+                fromPlayer: false, x: e.x, y: e.y, vx: Math.cos(a) * 245, vy: Math.sin(a) * 245,
+                radius: 7, damage: Math.round(e.magAtk * 1.15), damageType: 'mag', accuracy: e.accuracy, color: e.projectileColor, life: 1.75
+              });
+            }
+          } else {
+            e.telegraph = { x: p.x, y: p.y, radius: 88, timer: 0.95, maxTimer: 0.95, damage: Math.round(e.magAtk * 1.45), dmgType: 'mag' };
+          }
+          continue;
+        } else if (e.ai === 'boss_triple_slam') {
+          e.specialTimer = 4.1;
+          if (Math.random() < 0.55) {
+            e.telegraph = { x: e.x, y: e.y, radius: 126, timer: 1.0, maxTimer: 1.0, damage: Math.round(e.physAtk * 1.55), dmgType: 'phys' };
+          } else {
+            for (let k = -2; k <= 2; k++) {
+              const a = angle + k * 0.22;
+              this.projectiles.push({
+                fromPlayer: false, x: e.x, y: e.y, vx: Math.cos(a) * 275, vy: Math.sin(a) * 275,
+                radius: 7, damage: Math.round(e.physAtk * 1.05), damageType: 'phys', accuracy: e.accuracy, color: e.projectileColor, life: 1.5
+              });
+            }
+          }
+          continue;
+        } else if (e.ai === 'boss_dash_nova') {
+          e.specialTimer = 4.0;
+          if (Math.random() < 0.52) {
+            const dashDist = Math.min(185, Math.max(105, dist + 30));
+            e.attackWindup = {
+              kind: 'dash',
+              x: e.x, y: e.y,
+              endX: e.x + Math.cos(angle) * dashDist,
+              endY: e.y + Math.sin(angle) * dashDist,
+              angle, dashDist, radius: 28,
+              timer: 0.62, maxTimer: 0.62,
+              damage: Math.round(e.physAtk * 1.35), dmgType: 'phys'
+            };
+          } else {
+            for (let k = 0; k < 10; k++) {
+              const a = (Math.PI * 2 * k) / 10 + angle;
+              this.projectiles.push({
+                fromPlayer: false, x: e.x, y: e.y, vx: Math.cos(a) * 260, vy: Math.sin(a) * 260,
+                radius: 7, damage: Math.round(e.magAtk * 1.15), damageType: 'mag', accuracy: e.accuracy, color: e.projectileColor, life: 1.65
+              });
+            }
+          }
+          continue;
+        } else if (e.ai === 'boss_void_cataclysm') {
+          e.specialTimer = 3.7;
+          const roll = Math.random();
+          if (roll < 0.36) {
+            for (let k = 0; k < 14; k++) {
+              const a = (Math.PI * 2 * k) / 14 + this.elapsedTime * 0.6;
+              this.projectiles.push({
+                fromPlayer: false, x: e.x, y: e.y, vx: Math.cos(a) * 255, vy: Math.sin(a) * 255,
+                radius: 7, damage: Math.round(e.magAtk * 1.15), damageType: 'mag', accuracy: e.accuracy, color: e.projectileColor, life: 1.85
+              });
+            }
+          } else if (roll < 0.7) {
+            e.telegraph = { x: p.x, y: p.y, radius: 102, timer: 0.92, maxTimer: 0.92, damage: Math.round(Math.max(e.physAtk, e.magAtk) * 1.55), dmgType: 'mag' };
+          } else {
+            for (let k = -2; k <= 2; k++) {
+              const a = angle + k * 0.17;
+              this.projectiles.push({
+                fromPlayer: false, x: e.x, y: e.y, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300,
+                radius: 7, damage: Math.round(e.magAtk * 1.1), damageType: 'mag', accuracy: e.accuracy, color: e.projectileColor, life: 1.55
+              });
+            }
+          }
+          continue;
         } else if (e.isElite) {
           e.specialTimer = 4.8;
           e.telegraph = { x: p.x, y: p.y, radius: 64, timer: 0.9, maxTimer: 0.9, damage: Math.round(e.physAtk * 1.35), dmgType: e.ai === 'elite_slime' ? 'mag' : 'phys' };
