@@ -184,6 +184,11 @@ export class GameEngine {
         const v = this.world.villages.find((x) => x.id === vs.id);
         if (v) Object.assign(v, vs);
       }
+      // Remove freshly-generated guards from any village that is currently occupied/fallen!
+      const fallenIds = new Set(this.world.villages.filter((v) => v.fallen).map((v) => v.id));
+      if (fallenIds.size > 0 && Array.isArray(this.world.allies)) {
+        this.world.allies = this.world.allies.filter((a) => !fallenIds.has(a.homeId));
+      }
     }
     if (Array.isArray(saved.campStates) && this.world.goblinCamps) {
       for (const cs of saved.campStates) {
@@ -206,6 +211,8 @@ export class GameEngine {
     }
     if (typeof saved.campExpandTimer === 'number') this.world.campExpandTimer = saved.campExpandTimer;
     if (typeof saved.expandedCampCount === 'number') this.world.expandedCampCount = saved.expandedCampCount;
+    this.world.campExpandReady = !!saved.campExpandReady;
+    this.world.pendingCampSites = [];
     this.world.finalWarStarted = !!saved.finalWarStarted;
     this.world.bossDefeated = !!saved.bossDefeated;
     this.world.bossAscensionDone = saved.bossDefeated ? true : !!saved.bossAscensionDone;
@@ -274,6 +281,7 @@ export class GameEngine {
         isDynamic: !!c.isDynamic
       })),
       campExpandTimer: this.world.campExpandTimer ?? 75,
+      campExpandReady: !!this.world.campExpandReady,
       expandedCampCount: this.world.expandedCampCount || 0,
       finalWarStarted: !!this.world.finalWarStarted,
       bossDefeated: !!this.world.bossDefeated,
@@ -439,11 +447,12 @@ export class GameEngine {
       }
     }
 
-    // Check if player is walking on a Road (TILE.PATH -> +25% movement speed!)
+    // Check if player is walking on a Road or inside a Village/Kingdom (+25% movement speed!)
     const curTx = Math.max(0, Math.min(this.world.width - 1, Math.floor(p.x / TILE_SIZE)));
     const curTy = Math.max(0, Math.min(this.world.height - 1, Math.floor(p.y / TILE_SIZE)));
-    const onRoad = this.world.tiles[curTy * this.world.width + curTx] === TILE.PATH;
-    const roadMult = onRoad ? 1.25 : 1.0;
+    const curTile = this.world.tiles[curTy * this.world.width + curTx];
+    const onFastGround = curTile === TILE.PATH || curTile === TILE.CAMP || (curZoneNow && (curZoneNow.id === 'village' || curZoneNow.id === 'camp'));
+    const roadMult = onFastGround ? 1.25 : 1.0;
 
     // Movement (or learned Dodge Roll dash)
     if (p.dodgeTimer > 0) {
@@ -686,6 +695,177 @@ export class GameEngine {
     }
   }
 
+  // Wide corridor ray-check so smoothed long-range paths never clip tree/wall corners!
+  _hasWideClearLine(x0, y0, x1, y1, margin = 9) {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= 16) return true;
+    const px = (-dy / dist) * margin;
+    const py = (dx / dist) * margin;
+    return (
+      this._hasClearLine(x0, y0, x1, y1) &&
+      this._hasClearLine(x0 + px, y0 + py, x1 + px, y1 + py) &&
+      this._hasClearLine(x0 - px, y0 - py, x1 - px, y1 - py)
+    );
+  }
+
+  /**
+   * Fast Min-Heap Long-Range A* Pathfinder across the entire 150x120 world!
+   * - Adds small wall-adjacency penalty so pioneer squads prefer open paths & clearings
+   *   and never snag on tree clusters, lakes, or castle walls.
+   * - Returns smoothed world-space waypoints or null if unreachable.
+   */
+  _findLongTilePath(x0, y0, x1, y1, maxVisited = 4800) {
+    if (this._hasWideClearLine(x0, y0, x1, y1, 9)) {
+      return [{ x: x1, y: y1 }];
+    }
+
+    const w = this.world.width;
+    const h = this.world.height;
+    const tiles = this.world.tiles;
+    const sx = Math.max(0, Math.min(w - 1, Math.floor(x0 / TILE_SIZE)));
+    const sy = Math.max(0, Math.min(h - 1, Math.floor(y0 / TILE_SIZE)));
+    const gx = Math.max(0, Math.min(w - 1, Math.floor(x1 / TILE_SIZE)));
+    const gy = Math.max(0, Math.min(h - 1, Math.floor(y1 / TILE_SIZE)));
+    if (sx === gx && sy === gy) return [{ x: x1, y: y1 }];
+
+    const size = w * h;
+    const startKey = sy * w + sx;
+    const goalKey = gy * w + gx;
+    const gScore = new Float32Array(size);
+    gScore.fill(1e9);
+    const parent = new Int32Array(size);
+    parent.fill(-1);
+    const closed = new Uint8Array(size);
+
+    // Binary min-heap storing { key, f }
+    const heap = [];
+    const pushHeap = (node) => {
+      heap.push(node);
+      let idx = heap.length - 1;
+      while (idx > 0) {
+        const pIdx = (idx - 1) >> 1;
+        if (heap[pIdx].f <= heap[idx].f) break;
+        const tmp = heap[pIdx];
+        heap[pIdx] = heap[idx];
+        heap[idx] = tmp;
+        idx = pIdx;
+      }
+    };
+    const popHeap = () => {
+      const top = heap[0];
+      const last = heap.pop();
+      if (heap.length > 0) {
+        heap[0] = last;
+        let idx = 0;
+        const len = heap.length;
+        while (true) {
+          let smallest = idx;
+          const l = (idx << 1) + 1;
+          const r = l + 1;
+          if (l < len && heap[l].f < heap[smallest].f) smallest = l;
+          if (r < len && heap[r].f < heap[smallest].f) smallest = r;
+          if (smallest === idx) break;
+          const tmp = heap[idx];
+          heap[idx] = heap[smallest];
+          heap[smallest] = tmp;
+          idx = smallest;
+        }
+      }
+      return top;
+    };
+
+    gScore[startKey] = 0;
+    pushHeap({ key: startKey, f: Math.hypot(gx - sx, gy - sy) });
+
+    const dirs = [
+      [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1],
+      [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]
+    ];
+
+    let visited = 0;
+    let found = false;
+    while (heap.length > 0 && visited < maxVisited) {
+      const curNode = popHeap();
+      const cur = curNode.key;
+      if (closed[cur]) continue;
+      closed[cur] = 1;
+      visited++;
+
+      if (cur === goalKey) {
+        found = true;
+        break;
+      }
+
+      const cx = cur % w;
+      const cy = (cur - cx) / w;
+      const curG = gScore[cur];
+
+      for (const [dx, dy, stepCost] of dirs) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx <= 1 || ny <= 1 || nx >= w - 2 || ny >= h - 2) continue;
+        const nKey = ny * w + nx;
+        if (closed[nKey]) continue;
+        if (!isWalkableTile(tiles[nKey])) continue;
+        // Strict corner-cut prevention on diagonal moves
+        if (dx !== 0 && dy !== 0) {
+          if (!isWalkableTile(tiles[cy * w + nx]) || !isWalkableTile(tiles[ny * w + cx])) continue;
+        }
+        // Small wall-proximity penalty so squads walk cleanly down the center of clearings & roads
+        let clearancePenalty = 0;
+        if (
+          !isWalkableTile(tiles[nKey - 1]) ||
+          !isWalkableTile(tiles[nKey + 1]) ||
+          !isWalkableTile(tiles[nKey - w]) ||
+          !isWalkableTile(tiles[nKey + w])
+        ) {
+          clearancePenalty = 0.65;
+        }
+        const nextG = curG + stepCost + clearancePenalty;
+        if (nextG < gScore[nKey]) {
+          gScore[nKey] = nextG;
+          parent[nKey] = cur;
+          pushHeap({ key: nKey, f: nextG + Math.hypot(gx - nx, gy - ny) * 1.05 });
+        }
+      }
+    }
+
+    if (!found) return null;
+
+    const raw = [];
+    let trace = goalKey;
+    while (trace !== startKey && trace !== -1) {
+      const tx = trace % w;
+      const ty = (trace - tx) / w;
+      raw.push({ x: tx * TILE_SIZE + TILE_SIZE / 2, y: ty * TILE_SIZE + TILE_SIZE / 2 });
+      trace = parent[trace];
+    }
+    raw.reverse();
+    if (raw.length === 0) return [{ x: x1, y: y1 }];
+    raw[raw.length - 1] = { x: x1, y: y1 };
+
+    // Smooth waypoints using wide-corridor LOS so movement is natural and obstacle-safe
+    const smooth = [];
+    let anchor = { x: x0, y: y0 };
+    let i = 0;
+    while (i < raw.length) {
+      let farthest = i;
+      const limit = Math.min(raw.length - 1, i + 10);
+      for (let j = limit; j > i; j--) {
+        if (this._hasWideClearLine(anchor.x, anchor.y, raw[j].x, raw[j].y, 9)) {
+          farthest = j;
+          break;
+        }
+      }
+      smooth.push(raw[farthest]);
+      anchor = raw[farthest];
+      i = farthest + 1;
+    }
+    return smooth;
+  }
+
   _updateFog(force = false) {
     const ptx = Math.floor(this.player.x / TILE_SIZE);
     const pty = Math.floor(this.player.y / TILE_SIZE);
@@ -750,9 +930,10 @@ export class GameEngine {
     const w = this.world;
     const p = this.player;
 
-    // 1. Decay village under-attack indicator + steady HP repair & guard reinforcement while standing
+    // 1. Decay village under-attack indicator + steady HP repair & guard reinforcement ONLY while standing & NOT occupied!
     for (const v of w.villages) {
-      if (v.fallen) continue;
+      const isOccupied = v.fallen || (w.goblinCamps || []).some((c) => !c.destroyed && c.isOccupiedVillage && c.villageId === v.id);
+      if (isOccupied) continue;
       if (v.underAttackTimer > 0) {
         v.underAttackTimer = Math.max(0, v.underAttackTimer - dt);
       } else if (v.hp < v.maxHp) {
@@ -802,9 +983,24 @@ export class GameEngine {
       }
     }
 
-    // 3. Active Goblin Camps: Periodic Spawning -> Launch Raid Squad when stacked!
+    // 3. Active Goblin Camps: Periodic Spawning -> Launch Raid Squad OR Camp Pioneer Expansion Squad!
     // Once Goblin King is defeated, goblin legions lose command and stop spawning new reinforcements!
-    if (w.bossDefeated) return;
+    if (w.bossDefeated) {
+      this._updatePendingCampSites(dt);
+      return;
+    }
+
+    // 3.1. Global World-Map Goblin Camp Expansion Cycle:
+    // Never spawns camps remotely! Instead sets campExpandReady so the next assembled raid squad
+    // physically marches to the expansion site and occupies it for 10 seconds to build the camp!
+    const pendingSites = w.pendingCampSites || (w.pendingCampSites = []);
+    if (!w.campExpandReady && pendingSites.length < 2) {
+      w.campExpandTimer = (w.campExpandTimer ?? 75) - dt;
+      if (w.campExpandTimer <= 0) {
+        w.campExpandTimer = 0;
+        w.campExpandReady = true;
+      }
+    }
 
     const liveEnemyCount = w.enemies.reduce((acc, e) => acc + (e.dead ? 0 : 1), 0);
     for (const camp of w.goblinCamps) {
@@ -813,10 +1009,10 @@ export class GameEngine {
       if (camp.spawnTimer <= 0) {
         camp.spawnTimer = w.finalWarStarted ? camp.spawnInterval * 0.6 : camp.spawnInterval;
 
-        // Clean dead UIDs from garrison
+        // Clean dead / dispatched UIDs from garrison
         camp.garrisonUids = camp.garrisonUids.filter((uid) => {
           const en = w.enemies.find((x) => x.uid === uid);
-          return en && !en.dead && !en.raidMode;
+          return en && !en.dead && !en.raidMode && !en.expandSiteId;
         });
 
         if (liveEnemyCount < 310) {
@@ -835,33 +1031,35 @@ export class GameEngine {
           }
         }
 
-        // If enough goblins stacked up (or Final War is active!), launch a Raid Squad!
+        // If enough goblins stacked up, dispatch them!
+        // If camp expansion is due, send THIS raid squad to pioneer & occupy a new camp site for 10s!
         const threshold = w.finalWarStarted ? 2 : camp.raidThreshold;
         if (camp.garrisonUids.length >= threshold) {
-          const target = this._findRaidTarget(camp.x, camp.y);
-          if (target) {
-            for (const uid of camp.garrisonUids) {
-              const g = w.enemies.find((x) => x.uid === uid);
-              if (g && !g.dead) {
-                g.raidMode = true;
-                g.raidTargetType = target.type;
-                g.raidTargetId = target.id;
+          if (w.campExpandReady && this._dispatchExpansionSquad(camp)) {
+            w.campExpandReady = false;
+            w.campExpandTimer = w.finalWarStarted ? 45 : (w.campExpandInterval || 75);
+          } else {
+            const target = this._findRaidTarget(camp.x, camp.y);
+            if (target) {
+              for (const uid of camp.garrisonUids) {
+                const g = w.enemies.find((x) => x.uid === uid);
+                if (g && !g.dead) {
+                  g.raidMode = true;
+                  g.raidTargetType = target.type;
+                  g.raidTargetId = target.id;
+                }
               }
+              camp.garrisonUids = [];
+              this.onToast?.(`⚠️ [${camp.name}] 습격대가 [${target.obj.name}]을 향해 진격합니다!`);
+              this.onHudDirty?.();
             }
-            camp.garrisonUids = [];
-            this.onToast?.(`⚠️ [${camp.name}] 습격대가 [${target.obj.name}]을 향해 진격합니다!`);
-            this.onHudDirty?.();
           }
         }
       }
     }
 
-    // 3.5. Global World-Map Goblin Camp Proliferation Timer (single world cycle, expands nearest to Goblin territory first!)
-    w.campExpandTimer = (w.campExpandTimer ?? 75) - dt;
-    if (w.campExpandTimer <= 0) {
-      w.campExpandTimer = w.finalWarStarted ? 45 : (w.campExpandInterval || 75);
-      this._tryExpandGoblinCamp();
-    }
+    // 3.5. Update active 10-second Pioneer Camp Construction Sites!
+    this._updatePendingCampSites(dt);
 
     // 4. Final War: Continuous Goblin Legion waves marching from the Goblin Colony toward the Human Kingdom!
     if (w.finalWarStarted) {
@@ -983,11 +1181,12 @@ export class GameEngine {
     }
   }
 
-  _tryExpandGoblinCamp() {
+  _findExpansionSite(originX, originY) {
     const w = this.world;
-    if (!w.colony || !w.kingdom) return;
+    if (!w.colony || !w.kingdom) return null;
+    const pendingSites = w.pendingCampSites || [];
     const activeWildCamps = w.goblinCamps.filter((c) => !c.destroyed && !c.isOccupiedVillage).length;
-    if (activeWildCamps >= 14) return;
+    if (activeWildCamps + pendingSites.length >= 14) return null;
 
     const colonyTx = Math.floor(w.colony.x / TILE_SIZE);
     const colonyTy = Math.floor(w.colony.y / TILE_SIZE);
@@ -1010,6 +1209,8 @@ export class GameEngine {
         if (w.villages.some((v) => Math.hypot(tx - v.tileX, ty - v.tileY) < 13)) continue;
         // Must not overlap any existing active Goblin Camp
         if (w.goblinCamps.some((c) => !c.destroyed && Math.hypot(tx - c.tileX, ty - c.tileY) < 15)) continue;
+        // Must not overlap any pending construction site
+        if (pendingSites.some((s) => Math.hypot(tx - s.tileX, ty - s.tileY) < 15)) continue;
 
         // Ensure open room (3x3 neighborhood mostly walkable)
         let openCount = 0;
@@ -1018,32 +1219,146 @@ export class GameEngine {
             if (isWalkableTile(w.tiles[(ty + oy) * w.width + (tx + ox)])) openCount++;
           }
         }
-        if (openCount < 7) continue;
+        if (openCount < 8) continue;
 
         candidates.push({ tx, ty, dColony, z });
       }
     }
 
-    if (candidates.length === 0) return;
+    if (candidates.length === 0) return null;
 
-    // Prioritize free spaces CLOSEST to Goblin territory first!
+    // Prioritize free spaces CLOSEST to Goblin territory first, verifying full A* reachability from origin camp!
     candidates.sort((a, b) => a.dColony - b.dColony);
-    const pickPool = candidates.slice(0, Math.min(4, candidates.length));
-    const chosen = pickPool[Math.floor(Math.random() * pickPool.length)];
+    const maxCheck = Math.min(10, candidates.length);
+    const reachableList = [];
+    for (let i = 0; i < maxCheck; i++) {
+      const cand = candidates[i];
+      const gx = cand.tx * TILE_SIZE + TILE_SIZE / 2;
+      const gy = cand.ty * TILE_SIZE + TILE_SIZE / 2;
+      const route = this._findLongTilePath(originX, originY, gx, gy);
+      if (route) {
+        reachableList.push({ ...cand, x: gx, y: gy, route });
+        if (reachableList.length >= 3) break;
+      }
+    }
 
-    this._stampCampClearing(chosen.tx, chosen.ty, 3.4);
+    if (reachableList.length === 0) return null;
+    return reachableList[Math.floor(Math.random() * reachableList.length)];
+  }
+
+  _dispatchExpansionSquad(camp) {
+    const w = this.world;
+    const sitePick = this._findExpansionSite(camp.x, camp.y);
+    if (!sitePick) return false;
+
+    const squad = [];
+    for (const uid of camp.garrisonUids) {
+      const g = w.enemies.find((x) => x.uid === uid);
+      if (g && !g.dead) squad.push(g);
+    }
+    if (squad.length === 0) return false;
+
+    w.nextSiteId = (w.nextSiteId || 1) + 1;
+    const tier = sitePick.z >= 4 ? 3 : sitePick.z === 3 ? 2 : 1;
+    const site = {
+      id: `site_${w.nextSiteId}_${Date.now().toString(36)}`,
+      name: `고블린 개척 예정지`,
+      x: sitePick.x,
+      y: sitePick.y,
+      tileX: sitePick.tx,
+      tileY: sitePick.ty,
+      tier,
+      progress: 0,
+      duration: 10.0,
+      occupying: false,
+      arrivedNotified: false,
+      builderUids: squad.map((g) => g.uid)
+    };
+
+    if (!w.pendingCampSites) w.pendingCampSites = [];
+    w.pendingCampSites.push(site);
+
+    for (const g of squad) {
+      g.raidMode = false;
+      g.raidTargetType = null;
+      g.raidTargetId = null;
+      g.expandSiteId = site.id;
+      g._expandWaypoints = sitePick.route.map((pt) => ({ x: pt.x, y: pt.y }));
+      g._stuckTimer = 0;
+      g._lastTrackX = g.x;
+      g._lastTrackY = g.y;
+    }
+    camp.garrisonUids = [];
+
+    this.onToast?.(`⛺ [${camp.name}] 고블린 개척 부대(${squad.length}기)가 새 캠프 예정지로 이동합니다!`);
+    this.onHudDirty?.();
+    return true;
+  }
+
+  _updatePendingCampSites(dt) {
+    const w = this.world;
+    const sites = w.pendingCampSites;
+    if (!sites || sites.length === 0) return;
+
+    for (let i = sites.length - 1; i >= 0; i--) {
+      const site = sites[i];
+      // Keep only living pioneers assigned to this site
+      const aliveBuilders = [];
+      let occupyingCount = 0;
+      for (const uid of site.builderUids) {
+        const g = w.enemies.find((x) => x.uid === uid);
+        if (g && !g.dead && g.expandSiteId === site.id) {
+          aliveBuilders.push(g);
+          if (Math.hypot(g.x - site.x, g.y - site.y) <= 92) {
+            occupyingCount++;
+          }
+        }
+      }
+      site.builderUids = aliveBuilders.map((g) => g.uid);
+
+      // If all pioneer goblins were defeated, cancel the expansion site!
+      if (aliveBuilders.length === 0) {
+        sites.splice(i, 1);
+        this.onToast?.('🛡️ 고블린 개척 부대를 모두 격퇴해 새 캠프 건설을 저지했습니다!');
+        this.onHudDirty?.();
+        continue;
+      }
+
+      if (occupyingCount > 0) {
+        site.occupying = true;
+        if (!site.arrivedNotified) {
+          site.arrivedNotified = true;
+          this.onToast?.('⚠️ 고블린 개척 부대가 예정지를 점령해 캠프 건설(10초)을 시작했습니다!');
+        }
+        site.progress += dt;
+        if (Math.random() < 0.25) {
+          this.spawnParticle(site.x + (Math.random() - 0.5) * 40, site.y + (Math.random() - 0.5) * 40, '#f97316', 2.8, 0.35);
+        }
+        if (site.progress >= site.duration) {
+          sites.splice(i, 1);
+          this._completeGoblinCampSite(site, aliveBuilders);
+        }
+      } else {
+        site.occupying = false;
+      }
+    }
+  }
+
+  _completeGoblinCampSite(site, aliveBuilders) {
+    const w = this.world;
+    this._stampCampClearing(site.tileX, site.tileY, 3.4);
     w.expandedCampCount = (w.expandedCampCount || 0) + 1;
-    const tier = chosen.z >= 4 ? 3 : chosen.z === 3 ? 2 : 1;
-    const gx = chosen.tx * TILE_SIZE + TILE_SIZE / 2;
-    const gy = chosen.ty * TILE_SIZE + TILE_SIZE / 2;
+    const tier = site.tier || 1;
+    const gx = site.x;
+    const gy = site.y;
 
     const newCamp = {
       id: `gcamp_exp_${w.expandedCampCount}_${Date.now().toString(36)}`,
       name: `확장 고블린 캠프 #${w.expandedCampCount}`,
       x: gx,
       y: gy,
-      tileX: chosen.tx,
-      tileY: chosen.ty,
+      tileX: site.tileX,
+      tileY: site.tileY,
       tier,
       hp: 150 + tier * 45,
       maxHp: 150 + tier * 45,
@@ -1056,7 +1371,7 @@ export class GameEngine {
     };
     w.goblinCamps.push(newCamp);
 
-    // 50% chance for a treasure chest inside the newly expanded Goblin Camp!
+    // 50% chance for a treasure chest inside the newly constructed Goblin Camp!
     if (Math.random() < 0.5) {
       const cAng = Math.random() * Math.PI * 2;
       w.nextChestId = (w.nextChestId || 100) + 1;
@@ -1073,23 +1388,16 @@ export class GameEngine {
       });
     }
 
-    // Spawn 2 initial camp defenders
-    const liveEnemyCount = w.enemies.reduce((acc, e) => acc + (e.dead ? 0 : 1), 0);
-    if (liveEnemyCount < 310) {
-      const pool = tier === 1 ? ['goblin_scout'] : tier === 2 ? ['goblin_scout', 'goblin_archer'] : ['goblin_scout', 'goblin_archer', 'goblin_assassin'];
-      for (let k = 0; k < 2; k++) {
-        const ang = Math.random() * Math.PI * 2;
-        const tId = pool[Math.floor(Math.random() * pool.length)];
-        const uid = `e_${w.nextEnemyUid++}`;
-        const en = createEnemyInstance(tId, gx + Math.cos(ang) * 48, gy + Math.sin(ang) * 48, tier, uid, { campId: newCamp.id });
-        if (en) {
-          w.enemies.push(en);
-          newCamp.garrisonUids.push(uid);
-        }
-      }
+    // Surviving pioneer goblins become the garrison of the newly built camp!
+    for (const g of aliveBuilders) {
+      g.expandSiteId = null;
+      g._expandWaypoints = null;
+      g.campId = newCamp.id;
+      newCamp.garrisonUids.push(g.uid);
     }
 
-    this.onToast?.(`⛺ 고블린 세력이 확장되어 [${newCamp.name}]가 새로 세워졌습니다!`);
+    for (let k = 0; k < 18; k++) this.spawnParticle(gx, gy, '#f97316', 4, 0.55);
+    this.onToast?.(`⛺ 고블린 부대가 점령을 마쳐 [${newCamp.name}]가 건설되었습니다!`);
     this.onHudDirty?.();
   }
 
@@ -2662,6 +2970,66 @@ export class GameEngine {
               break;
             }
           }
+        }
+      }
+
+      // If in Pioneer Camp Expansion Mode and no nearby combatant, march cleanly along A* waypoints to the construction site!
+      if (!combatTarget && e.expandSiteId) {
+        const site = (this.world.pendingCampSites || []).find((s) => s.id === e.expandSiteId);
+        if (!site) {
+          e.expandSiteId = null;
+          e._expandWaypoints = null;
+        } else {
+          const dSite = Math.hypot(site.x - e.x, site.y - e.y);
+          const marchSpd = e.speed * (e.slowTimer > 0 ? 0.5 : 0.94);
+
+          if (dSite > 56) {
+            // Recompute A* path if waypoints missing or goblin got snagged on obstacles
+            e._stuckTimer = (e._stuckTimer || 0) + dt;
+            if (e._stuckTimer >= 0.65) {
+              const moved = Math.hypot(e.x - (e._lastTrackX ?? e.x), e.y - (e._lastTrackY ?? e.y));
+              e._lastTrackX = e.x;
+              e._lastTrackY = e.y;
+              e._stuckTimer = 0;
+              if (moved < 10 || !e._expandWaypoints || e._expandWaypoints.length === 0) {
+                e._expandWaypoints = this._findLongTilePath(e.x, e.y, site.x, site.y);
+              }
+            }
+
+            if (this._hasWideClearLine(e.x, e.y, site.x, site.y, 8)) {
+              this._steerTowards(e, site.x, site.y, marchSpd, dt);
+            } else {
+              if (!e._expandWaypoints || e._expandWaypoints.length === 0) {
+                e._expandWaypoints = this._findLongTilePath(e.x, e.y, site.x, site.y);
+              }
+              if (e._expandWaypoints && e._expandWaypoints.length > 0) {
+                // Smoothly skip ahead if a further waypoint has wide clear LOS
+                while (e._expandWaypoints.length > 1) {
+                  const wp0 = e._expandWaypoints[0];
+                  const wp1 = e._expandWaypoints[1];
+                  if (Math.hypot(wp0.x - e.x, wp0.y - e.y) < 22 || this._hasWideClearLine(e.x, e.y, wp1.x, wp1.y, 8)) {
+                    e._expandWaypoints.shift();
+                  } else {
+                    break;
+                  }
+                }
+                const wp = e._expandWaypoints[0];
+                this._steerTowards(e, wp.x, wp.y, marchSpd, dt);
+              } else {
+                this._steerTowards(e, site.x, site.y, marchSpd, dt);
+              }
+            }
+          } else {
+            // Arrived at construction site: hold perimeter & occupy for 10 seconds!
+            const slotIdx = (e.uid.charCodeAt(e.uid.length - 1) || 0) % 6;
+            const guardAng = (Math.PI * 2 * slotIdx) / 6 + this.elapsedTime * 0.25;
+            const holdX = site.x + Math.cos(guardAng) * 34;
+            const holdY = site.y + Math.sin(guardAng) * 34;
+            if (Math.hypot(holdX - e.x, holdY - e.y) > 10) {
+              this._steerTowards(e, holdX, holdY, marchSpd * 0.55, dt);
+            }
+          }
+          continue;
         }
       }
 

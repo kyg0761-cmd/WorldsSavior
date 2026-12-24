@@ -288,6 +288,50 @@ export class Renderer {
       ctx.fillRect(camp.x - 27, camp.y - 26, Math.max(0, 54 * (camp.hp / camp.maxHp)), 4);
     }
 
+    // 5.5. Pending Goblin Camp Construction Sites (10-second Pioneer Occupation!)
+    for (const site of world.pendingCampSites || []) {
+      if (site.x < camX - 110 || site.x > camX + this.viewW + 110 || site.y < camY - 110 || site.y > camY + this.viewH + 110) continue;
+      const idx = Math.floor(site.y / TILE_SIZE) * world.width + Math.floor(site.x / TILE_SIZE);
+      if (world.fog[idx] === 0) continue;
+
+      const pct = Math.max(0, Math.min(1, site.progress / (site.duration || 10)));
+      ctx.save();
+      // Dashed occupation perimeter circle
+      ctx.strokeStyle = site.occupying ? 'rgba(251, 146, 60, 0.85)' : 'rgba(250, 204, 21, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.arc(site.x, site.y, 58, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Translucent emerging Goblin Totem as construction progresses (0% -> 100%)
+      if (pct > 0) {
+        ctx.globalAlpha = 0.25 + pct * 0.65;
+        this._drawSprite(ctx, 'goblin_totem', site.x, site.y, 26 + pct * 18, 1);
+        ctx.globalAlpha = 1;
+      }
+
+      // Label & 10-second progress bar
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = site.occupying ? '#fde047' : '#cbd5e1';
+      ctx.fillText(
+        site.occupying
+          ? `⛺ 캠프 건설 중 (${site.progress.toFixed(1)}s / ${site.duration}s)`
+          : '⛺ 고블린 개척 예정지',
+        site.x,
+        site.y - 34
+      );
+      if (pct > 0) {
+        ctx.fillStyle = 'rgba(0,0,0,0.78)';
+        ctx.fillRect(site.x - 32, site.y - 28, 64, 6);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(site.x - 31, site.y - 27, Math.max(0, 62 * pct), 4);
+      }
+      ctx.restore();
+    }
+
     // 6. Ground Attack Wind-up & Special AoE Clock-Sweep Timers!
     for (const e of world.enemies) {
       if (e.dead) continue;
@@ -520,6 +564,11 @@ export class Renderer {
         ctx.font = 'bold 11px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(`Lv.${e.level || 1} ${e.name}`, e.x, e.y - size / 2 - 10);
+      } else if (e.expandSiteId) {
+        ctx.fillStyle = '#facc15';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('⛺ 개척대', e.x, e.y - size / 2 - 9);
       } else if (e.raidMode) {
         // Raider badge!
         ctx.fillStyle = '#fb923c';
@@ -986,13 +1035,24 @@ export class Renderer {
       ctx.fillRect(cx - 2.5, cy - 2.5, 5, 5);
     }
 
-    // Active Raiding Goblin Squads (and ALL remaining goblins once Goblin King is defeated so clearing the map is effortless!)
+    // Pending Goblin Camp Construction Sites (blinking yellow-orange ring on minimap!)
+    for (const site of world.pendingCampSites || []) {
+      const sxPos = (site.x / TILE_SIZE) * sx;
+      const syPos = (site.y / TILE_SIZE) * sy;
+      ctx.strokeStyle = site.occupying ? '#fde047' : '#fb923c';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(sxPos, syPos, 3.6 + Math.sin(this.time * 6) * 0.7, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Active Raiding & Pioneer Goblin Squads (and ALL remaining goblins once Goblin King is defeated!)
     for (const e of world.enemies) {
       if (e.dead) continue;
-      if (!e.raidMode && !world.bossDefeated) continue;
+      if (!e.raidMode && !e.expandSiteId && !world.bossDefeated) continue;
       const ex = (e.x / TILE_SIZE) * sx;
       const ey = (e.y / TILE_SIZE) * sy;
-      ctx.fillStyle = e.isBoss ? '#facc15' : '#ef4444';
+      ctx.fillStyle = e.isBoss ? '#facc15' : e.expandSiteId ? '#fb923c' : '#ef4444';
       const sz = e.isBoss ? 4.5 : 2.5;
       ctx.fillRect(ex - sz / 2, ey - sz / 2, sz, sz);
     }

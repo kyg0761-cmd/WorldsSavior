@@ -668,12 +668,15 @@ export function generateWorldMap(stage, seed = Math.floor(Math.random() * 1e9)) 
     enemies,
     nextEnemyUid: enemyUid,
     nextChestId: chestId,
+    nextSiteId: 1,
+    pendingCampSites: [],
     finalWarStarted: false,
     bossDefeated: false,
     bossAscensionDone: false,
     warWaveTimer: 0,
     campExpandTimer: 75,
     campExpandInterval: 75,
+    campExpandReady: false,
     expandedCampCount: 0
   };
 }
