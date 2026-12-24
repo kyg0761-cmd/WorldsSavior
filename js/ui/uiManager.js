@@ -1,7 +1,7 @@
 import { STAT_KEYS, STAT_META, getAccountExpForNextLevel } from '../data/stats.js';
 import { STAGES } from '../data/stages.js';
 import { PERK_CLASSES, PERKS, canUpgradePerk } from '../data/perks.js';
-import { SKILLS, SKILL_TREE_GROUPS, WEAPON_REQ_LABELS, getUnlockedNextSkills, getSkillReqLabel } from '../data/skills.js';
+import { SKILLS, SKILL_TREE_GROUPS, WEAPON_REQ_LABELS, getSkillMinLevel, getUnlockedNextSkills, getSkillReqLabel } from '../data/skills.js';
 import { EQUIP_SLOTS, BLACKSMITH_WEAPONS, createBlacksmithItem, getEnhanceCost } from '../data/items.js';
 import { formatCardDeltas } from '../data/cards.js';
 
@@ -653,8 +653,12 @@ export class UIManager {
       const renderNextHint = (sid) => {
         const nexts = getUnlockedNextSkills(sid);
         if (nexts.length === 0) return '';
-        const text = nexts.map((n) => `${n.icon} ${n.name}(${n.tier}단계)`).join(', ');
-        return `<div class="skill-unlock-hint">🔓 카드 풀에 해금됨: ${text}</div>`;
+        const text = nexts.map((n) => {
+          const minLv = getSkillMinLevel(n.id);
+          const lvNote = minLv > 0 ? ` · Lv.${minLv}+` : '';
+          return `${n.icon} ${n.name}(${n.tier}단계${lvNote})`;
+        }).join(', ');
+        return `<div class="skill-unlock-hint">🔓 상위 해금 경로: ${text}</div>`;
       };
 
       body.innerHTML = `
@@ -1412,6 +1416,8 @@ export class UIManager {
       const isPassive = sk.kind === 'passive';
       const wpnBadge = sk.weaponReq ? `<span class="wpn-req-badge">${WEAPON_REQ_LABELS[sk.weaponReq]}</span>` : '';
       const reqLabel = getSkillReqLabel(sid);
+      const minLv = getSkillMinLevel(sid);
+      const lvReqText = minLv > 0 ? `Lv.${minLv}+` : 'Lv.0+';
       const costInfo = isPassive
         ? '상시 패시브'
         : `${sk.mpPerSec ? `MP ${sk.mpCost}(+${sk.mpPerSec}/초)` : `MP ${sk.mpCost}`} · 쿨 ${sk.cooldown}초`;
@@ -1419,7 +1425,7 @@ export class UIManager {
       return `
         <div class="st-node tier-${sk.tier} ${isPassive ? 'is-passive' : 'is-active'} ${isLearned ? 'learned' : ''}">
           <div class="st-node-top">
-            <span class="st-tier-pill">${sk.tier}단계 ${isPassive ? '패시브' : '액티브'}</span>
+            <span class="st-tier-pill">${sk.tier}단계 ${isPassive ? '패시브' : '액티브'} · ${lvReqText}</span>
             ${isLearned ? '<span class="st-learned-pill">✓ 습득</span>' : ''}
             ${wpnBadge}
           </div>
@@ -1427,7 +1433,7 @@ export class UIManager {
           <p class="st-node-desc">${sk.desc}</p>
           <div class="st-node-meta">
             <span>${costInfo}</span>
-            ${reqLabel ? `<span class="st-req">선행: ${reqLabel}</span>` : '<span>기본 해금</span>'}
+            ${reqLabel ? `<span class="st-req">선행: ${reqLabel} (${lvReqText})</span>` : `<span>기본 해금 (${lvReqText})</span>`}
           </div>
         </div>
       `;

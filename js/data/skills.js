@@ -492,9 +492,24 @@ export const SKILL_TREE_GROUPS = [
 
 export const ALL_SKILL_IDS = Object.keys(SKILLS);
 
-export function isSkillUnlocked(skillId, learnedSkills = []) {
+export const SKILL_TIER_MIN_LEVEL = {
+  1: 0,
+  2: 10,
+  3: 20,
+  4: 30
+};
+
+export function getSkillMinLevel(skillId) {
+  const sk = SKILLS[skillId];
+  if (!sk) return 0;
+  return SKILL_TIER_MIN_LEVEL[sk.tier] ?? 0;
+}
+
+export function isSkillUnlocked(skillId, learnedSkills = [], playerLevel = Infinity) {
   const sk = SKILLS[skillId];
   if (!sk) return false;
+  const minLv = SKILL_TIER_MIN_LEVEL[sk.tier] ?? 0;
+  if (playerLevel < minLv) return false;
   if (!sk.requires) return true;
   if (Array.isArray(sk.requires)) {
     return sk.requires.some((reqId) => learnedSkills.includes(reqId));

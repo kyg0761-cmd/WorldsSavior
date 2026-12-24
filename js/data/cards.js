@@ -121,7 +121,8 @@ export function rollStatCards() {
 export function rollSkillCards(player, perkBonus = null) {
   const catWeights = (perkBonus && perkBonus.skillCategoryWeight) || {};
   const learned = player.learnedSkills || [];
-  const available = ALL_SKILL_IDS.filter((sid) => isSkillUnlocked(sid, learned));
+  const playerLevel = player.level || 1;
+  const available = ALL_SKILL_IDS.filter((sid) => isSkillUnlocked(sid, learned, playerLevel));
   const picked = [];
 
   while (picked.length < 3 && available.length > 0) {
