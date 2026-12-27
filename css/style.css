@@ -553,7 +553,7 @@ html, body {
 }
 .skill-arc {
   display: flex;
-  gap: 7px;
+  gap: 6px;
 }
 .skill-btn {
   position: relative;
@@ -561,7 +561,7 @@ html, body {
   height: 52px;
   border-radius: 12px;
   border: 2px solid rgba(148, 163, 184, 0.55);
-  background: rgba(15, 23, 42, 0.76);
+  background: rgba(15, 23, 42, 0.78);
   color: var(--text);
   display: flex;
   flex-direction: column;
@@ -569,6 +569,18 @@ html, body {
   justify-content: center;
   overflow: hidden;
   cursor: pointer;
+}
+.skill-btn.auto-on {
+  border-color: rgba(56, 189, 248, 0.75);
+}
+.sk-auto-dot {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  font-size: 0.52rem;
+  font-weight: 900;
+  color: #38bdf8;
+  line-height: 1;
 }
 .skill-btn.empty { opacity: 0.45; }
 .skill-btn.weapon-locked {
@@ -644,9 +656,20 @@ html, body {
   border-color: #fca5a5;
   box-shadow: 0 4px 18px rgba(239, 68, 68, 0.42);
 }
+.auto-magic-btn.active {
+  background: radial-gradient(circle at 35% 35%, #38bdf8, #4f46e5 65%, #312e81 100%);
+  border-color: #bae6fd;
+  box-shadow: 0 4px 20px rgba(56, 189, 248, 0.5);
+}
+.auto-magic-btn.off {
+  background: radial-gradient(circle at 35% 35%, #334155, #0f172a);
+  border-color: #64748b;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  opacity: 0.85;
+}
 .attack-btn.pressed { transform: scale(0.93); }
 .attack-btn .act-icon { font-size: 1.75rem; }
-.attack-btn .act-label { font-size: 0.78rem; }
+.attack-btn .act-label { font-size: 0.72rem; }
 .act-icon { font-size: 1.3rem; line-height: 1; }
 .act-label { font-size: 0.66rem; font-weight: 800; margin-top: 2px; }
 .act-count { font-size: 0.7rem; font-weight: 800; color: #fef08a; }
@@ -925,26 +948,72 @@ html, body {
 .inv-actions { display: flex; gap: 5px; }
 .inv-row.sold { opacity: 0.5; }
 
-/* Skills Tab */
+/* Skills Tab (5 Slots + Per-Slot Auto-Use Toggle) */
 .skill-slot-bar {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 7px;
 }
-.slot-pick-btn {
+.slot-pick-wrap {
   background: #162033;
   border: 2px solid #334155;
   color: var(--text);
   border-radius: 8px;
-  padding: 8px;
+  padding: 7px 6px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  align-items: center;
+  gap: 5px;
   cursor: pointer;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
+  text-align: center;
 }
-.slot-pick-btn.selected { border-color: var(--cyan); background: rgba(56, 189, 248, 0.14); }
-.slot-num { font-size: 0.68rem; color: var(--muted); }
+.slot-pick-wrap.selected { border-color: var(--cyan); background: rgba(56, 189, 248, 0.14); }
+.slot-head-row {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.slot-num { font-size: 0.66rem; color: var(--muted); font-weight: 700; }
+.slot-clear-btn {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 0.72rem;
+  cursor: pointer;
+  padding: 0 2px;
+}
+.slot-clear-btn:hover { color: #f87171; }
+.slot-skill-title {
+  font-size: 0.76rem;
+  line-height: 1.2;
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+}
+.slot-auto-toggle {
+  width: 100%;
+  border-radius: 999px;
+  padding: 3px 6px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  cursor: pointer;
+  border: 1px solid #475569;
+}
+.slot-auto-toggle.on {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: #38bdf8;
+  color: #bae6fd;
+}
+.slot-auto-toggle.off {
+  background: rgba(30, 41, 59, 0.8);
+  border-color: #475569;
+  color: #94a3b8;
+}
+@media (max-width: 640px) {
+  .skill-slot-bar { grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); }
+}
 
 .skill-grid {
   display: grid;

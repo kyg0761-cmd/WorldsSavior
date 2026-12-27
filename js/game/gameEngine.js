@@ -114,8 +114,12 @@ export class GameEngine {
       inventory: [],
       learnedSkills: [],
       skillLevels: {},
-      equippedSkills: [null, null, null, null],
-      skillCooldowns: [0, 0, 0, 0],
+      equippedSkills: [null, null, null, null, null],
+      skillCooldowns: [0, 0, 0, 0, 0],
+      skillAutoCast: [true, true, true, true, true],
+      autoMagicEnabled: true,
+      magicAutoGapTimer: 0,
+      lastAutoMagicSlot: -1,
       attackCd: 0,
       dodgeTimer: 0,
       invulnTimer: 0,
@@ -222,6 +226,15 @@ export class GameEngine {
     this.player = saved.player;
     this.player.channelBeam = null;
     this.player.grappleState = null;
+    if (!Array.isArray(this.player.equippedSkills)) this.player.equippedSkills = [null, null, null, null, null];
+    while (this.player.equippedSkills.length < 5) this.player.equippedSkills.push(null);
+    if (!Array.isArray(this.player.skillCooldowns)) this.player.skillCooldowns = [0, 0, 0, 0, 0];
+    while (this.player.skillCooldowns.length < 5) this.player.skillCooldowns.push(0);
+    if (!Array.isArray(this.player.skillAutoCast)) this.player.skillAutoCast = [true, true, true, true, true];
+    while (this.player.skillAutoCast.length < 5) this.player.skillAutoCast.push(true);
+    if (typeof this.player.autoMagicEnabled !== 'boolean') this.player.autoMagicEnabled = true;
+    this.player.magicAutoGapTimer = 0;
+    this.player.lastAutoMagicSlot = -1;
     if (typeof this.player.pendingLevelUps !== 'number') {
       this.player.pendingLevelUps = Math.floor((this.player.statPoints || 0) / 3);
     }
@@ -411,10 +424,11 @@ export class GameEngine {
 
     // Tick timers & buffs
     p.attackCd = Math.max(0, p.attackCd - dt);
+    p.magicAutoGapTimer = Math.max(0, (p.magicAutoGapTimer || 0) - dt);
     p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     p.hitFlash = Math.max(0, p.hitFlash - dt);
-    for (let i = 0; i < 4; i++) {
-      p.skillCooldowns[i] = Math.max(0, p.skillCooldowns[i] - dt);
+    for (let i = 0; i < 5; i++) {
+      p.skillCooldowns[i] = Math.max(0, (p.skillCooldowns[i] || 0) - dt);
     }
     for (const key of ['guardBlock', 'deflectStance', 'guardShout', 'hawkEye', 'smokeStep', 'counterAtk', 'riposte', 'shadowHaste', 'killHaste']) {
       if (p.buffs[key] > 0) p.buffs[key] = Math.max(0, p.buffs[key] - dt);
@@ -459,13 +473,13 @@ export class GameEngine {
     const roadMult = onFastGround ? 1.25 : 1.0;
 
     // Movement (or learned Dodge Roll dash)
+    const mv = input.getMoveVector();
     if (p.dodgeTimer > 0) {
       p.dodgeTimer -= dt;
       const spd = this.derived.moveSpeed * roadMult * 2.45;
       this._moveEntity(p, p.dodgeDir.x * spd * dt, p.dodgeDir.y * spd * dt);
       if (Math.random() < 0.55) this.spawnParticle(p.x, p.y, '#94a3b8', 3, 0.22);
     } else if (!p.grappleState) {
-      const mv = input.getMoveVector();
       if (Math.abs(mv.x) > 0.05 || Math.abs(mv.y) > 0.05) {
         const beamSlow = p.channelBeam ? 0.68 : 1.0;
         const spd = this.derived.moveSpeed * roadMult * beamSlow;
@@ -477,10 +491,6 @@ export class GameEngine {
       }
     }
 
-    if (input.attackHeld && p.attackCd <= 0) {
-      this.performBasicAttack(input.mouseWorldDir);
-    }
-
     // Continuous 4-tier Lightning Beam Channeling & 3-tier Grapple Channeling
     if (p.channelBeam) {
       this._updateChannelBeam(dt);
@@ -488,6 +498,11 @@ export class GameEngine {
     if (p.grappleState) {
       this._updateGrapple(dt);
     }
+
+    // Two-Track Auto Combat:
+    // 1) Physical Basic Attack + Physical Attack Skills (synced to basic attack speed) + Simultaneous Non-Attack Buffs
+    // 2) Magic Skills (independent of attack speed, 1s staggered slot-order rotation when Auto-Magic is ON)
+    this._updateAutoCombat(dt, mv);
 
     // Fog of War & Zone (single-slot top-center transparent zone indicator)
     this._updateFog(false);
@@ -1848,45 +1863,220 @@ export class GameEngine {
     this.onHudDirty?.();
   }
 
-  useSkill(slotIndex, moveVec = null) {
-    if (!this.active || this.paused) return;
+  toggleAutoMagic() {
+    if (!this.active || this.paused || !this.player) return;
+    const p = this.player;
+    p.autoMagicEnabled = !p.autoMagicEnabled;
+    this.audio.play(p.autoMagicEnabled ? 'perk' : 'coin');
+    this.addFloatingText(
+      p.x,
+      p.y - 26,
+      p.autoMagicEnabled ? '🔮 자동 마법 ON' : '🔮 자동 마법 OFF',
+      p.autoMagicEnabled ? '#38bdf8' : '#94a3b8'
+    );
+    this.onHudDirty?.();
+  }
+
+  _getBasicAttackCooldown() {
+    const wType = this.derived.weaponType || 'sword';
+    const baseCd = wType === 'bow' ? 1.15 : 1.0;
+    return baseCd / this.derived.atkSpeed;
+  }
+
+  _getSkillRangePx(sk) {
+    if (!sk) return 48;
+    if (sk.damageType === 'mag') {
+      if (sk.id === 'frost_nova') return sk.range || 105;
+      if (sk.id === 'thunder_beam') return sk.beamRange || 340;
+      return 320;
+    }
+    if (sk.damageType === 'phys') {
+      if (sk.id === 'piercing_arrow' || sk.id === 'triple_shot') {
+        return (this.derived.weaponReach || 8.5) * PIXELS_PER_METER;
+      }
+      if (sk.id === 'venom_daggers') return 250;
+      if (sk.id === 'shadow_dash') return sk.distance || 135;
+      return sk.range || ((this.derived.weaponReach || 1.5) * PIXELS_PER_METER);
+    }
+    return 240;
+  }
+
+  _findClosestTargetInRange(maxDist, enemiesOnly = false) {
+    const p = this.player;
+    let best = null;
+    let bestD = Infinity;
+    for (const e of this.world.enemies) {
+      if (e.dead || !e.revealed) continue;
+      const d = Math.hypot(e.x - p.x, e.y - p.y);
+      if (d <= maxDist + e.radius && d < bestD) {
+        bestD = d;
+        best = e;
+      }
+    }
+    if (!enemiesOnly) {
+      for (const camp of this.world.goblinCamps || []) {
+        if (camp.destroyed) continue;
+        const d = Math.hypot(camp.x - p.x, camp.y - p.y);
+        if (d <= maxDist + 22 && d < bestD) {
+          bestD = d;
+          best = camp;
+        }
+      }
+    }
+    return best;
+  }
+
+  _shouldAutoCastBuff(skillId) {
+    const p = this.player;
+    const nearEnemy = this._findClosestTargetInRange(skillId === 'hawk_eye' ? 320 : 220, true);
+    if (!nearEnemy) return false;
+    switch (skillId) {
+      case 'guard_block': return p.buffs.guardBlock <= 0;
+      case 'deflect_stance': return p.buffs.deflectStance <= 0;
+      case 'guard_shout': return p.hp < p.maxHp * 0.85 || Boolean(this._findClosestTargetInRange(130, true));
+      case 'hawk_eye': return p.buffs.hawkEye <= 0;
+      case 'smoke_step': return p.buffs.smokeStep <= 0;
+      case 'dodge_roll': return Boolean(this._findClosestTargetInRange(68, true));
+      default: return true;
+    }
+  }
+
+  _updateAutoCombat(dt, moveVec) {
+    const p = this.player;
+    if (!p || !this.world) return;
+    // Never interrupt active Grapple or continuous Overflow beam with auto-casts
+    if (p.grappleState || p.channelBeam) return;
+
+    const autoFlags = p.skillAutoCast || [true, true, true, true, true];
+
+    // 1. Non-Attack Buff / Defense Skills (simultaneous with basic attack, 0 MP, independent of attackCd!)
+    for (let i = 0; i < 5; i++) {
+      if (!autoFlags[i]) continue;
+      const sid = p.equippedSkills[i];
+      if (!sid || (p.skillCooldowns[i] || 0) > 0) continue;
+      const sk = SKILLS[sid];
+      if (!sk || sk.damageType !== 'buff') continue;
+      if (sk.weaponReq && this.derived.weaponType !== sk.weaponReq) continue;
+      if (this._shouldAutoCastBuff(sid)) {
+        this.useSkill(i, moveVec, { auto: true });
+      }
+    }
+
+    // 2. Physical Track (Synced strictly to basic attack speed p.attackCd!)
+    //    If a ready auto-enabled Physical Attack Skill has a target in range, fire it INSTEAD of basic attack!
+    //    Otherwise fire Basic Attack automatically whenever an enemy/camp enters weapon reach!
+    if (p.attackCd <= 0 && p.dodgeTimer <= 0) {
+      let firedPhysSkill = false;
+      for (let i = 0; i < 5; i++) {
+        if (!autoFlags[i]) continue;
+        const sid = p.equippedSkills[i];
+        if (!sid || (p.skillCooldowns[i] || 0) > 0) continue;
+        const sk = SKILLS[sid];
+        if (!sk || sk.damageType !== 'phys') continue;
+        if (sk.weaponReq && this.derived.weaponType !== sk.weaponReq) continue;
+        const rangePx = this._getSkillRangePx(sk);
+        const enemiesOnly = sid === 'grapple_hold';
+        if (this._findClosestTargetInRange(rangePx, enemiesOnly)) {
+          if (this.useSkill(i, moveVec, { auto: true })) {
+            firedPhysSkill = true;
+            break;
+          }
+        }
+      }
+
+      if (!firedPhysSkill) {
+        const reachPx = (this.derived.weaponReach || 1.5) * PIXELS_PER_METER;
+        if (this._findClosestTargetInRange(reachPx, false)) {
+          this.performBasicAttack();
+        }
+      }
+    }
+
+    // 3. Magic Track (Completely independent of attack speed!)
+    //    Only active when global Auto-Magic button is ON.
+    //    Fires auto-enabled magic skills in slot order 1->2->3->4->5 with a 1.0s stagger gap,
+    //    automatically skipping spells on long cooldown to cast whichever ready spell is next!
+    if (p.autoMagicEnabled && (p.magicAutoGapTimer || 0) <= 0 && !p.channelBeam && !p.grappleState) {
+      const startSlot = ((p.lastAutoMagicSlot ?? -1) + 1) % 5;
+      for (let step = 0; step < 5; step++) {
+        const idx = (startSlot + step) % 5;
+        if (!autoFlags[idx]) continue;
+        const sid = p.equippedSkills[idx];
+        if (!sid || (p.skillCooldowns[idx] || 0) > 0) continue;
+        const sk = SKILLS[sid];
+        if (!sk || sk.damageType !== 'mag') continue;
+        if (sk.weaponReq && this.derived.weaponType !== sk.weaponReq) continue;
+        const mpCost = sk.mpCost > 0 ? Math.max(1, Math.round(sk.mpCost * (1 - (this.perkBonus.mpCostReduction || 0)))) : 0;
+        if (p.mp < mpCost) continue;
+        const rangePx = this._getSkillRangePx(sk);
+        if (!this._findClosestTargetInRange(rangePx, false)) continue;
+
+        if (this.useSkill(idx, moveVec, { auto: true })) {
+          p.lastAutoMagicSlot = idx;
+          p.magicAutoGapTimer = 1.0; // 1-second staggered interval between auto magic spells
+          break;
+        }
+      }
+    }
+  }
+
+  useSkill(slotIndex, moveVec = null, opts = {}) {
+    if (!this.active || this.paused) return false;
     const p = this.player;
     const skillId = p.equippedSkills[slotIndex];
-    if (!skillId) return;
+    if (!skillId) return false;
     const sk = SKILLS[skillId];
-    if (!sk) return;
+    if (!sk) return false;
 
-    // Pressing any skill button stops an active Thunder Beam or Grapple channel!
-    if (p.channelBeam) {
+    const isAuto = !!opts.auto;
+
+    // Pressing any skill button manually stops an active Thunder Beam or Grapple channel!
+    if (!isAuto && p.channelBeam) {
       const sameBeamSlot = p.channelBeam.slotIndex === slotIndex && skillId === 'thunder_beam';
       p.channelBeam = null;
       this.onHudDirty?.();
-      if (sameBeamSlot) return;
+      if (sameBeamSlot) return false;
     }
-    if (p.grappleState) {
+    if (!isAuto && p.grappleState) {
       const sameGrappleSlot = p.grappleState.slotIndex === slotIndex && skillId === 'grapple_hold';
       this._releaseGrapple();
       this.onHudDirty?.();
-      if (sameGrappleSlot) return;
+      if (sameGrappleSlot) return false;
     }
 
-    if (p.skillCooldowns[slotIndex] > 0) return;
+    if ((p.skillCooldowns[slotIndex] || 0) > 0) return false;
+
+    // Physical attack skills obey basic attack speed timing!
+    if (sk.damageType === 'phys' && p.attackCd > 0) {
+      return false;
+    }
 
     // Enforce weapon-specific skills (e.g., Sword skills require Sword, Bow skills require Bow)
     if (sk.weaponReq && this.derived.weaponType !== sk.weaponReq) {
-      const reqLabel = sk.weaponReq === 'sword' ? '⚔️ 검 장착 필요!' : '🏹 활 장착 필요!';
-      this.audio.play('miss');
-      this.addFloatingText(p.x, p.y - 24, reqLabel, '#f87171');
-      return;
+      if (!isAuto) {
+        const reqLabel = sk.weaponReq === 'sword' ? '⚔️ 검 장착 필요!' : '🏹 활 장착 필요!';
+        this.audio.play('miss');
+        this.addFloatingText(p.x, p.y - 24, reqLabel, '#f87171');
+      }
+      return false;
     }
 
-    const mpCost = Math.max(1, Math.round(sk.mpCost * (1 - (this.perkBonus.mpCostReduction || 0))));
-    if (p.mp < mpCost) {
-      this.addFloatingText(p.x, p.y - 22, 'MP 부족', '#a855f7');
-      return;
+    // Only Magic skills (mpCost > 0) consume mana! Physical & Defense/Buff skills cost 0 MP!
+    const mpCost = sk.mpCost > 0
+      ? Math.max(1, Math.round(sk.mpCost * (1 - (this.perkBonus.mpCostReduction || 0))))
+      : 0;
+    if (mpCost > 0 && p.mp < mpCost) {
+      if (!isAuto) this.addFloatingText(p.x, p.y - 22, 'MP 부족', '#a855f7');
+      return false;
     }
 
-    p.mp -= mpCost;
+    if (mpCost > 0) p.mp -= mpCost;
+    if (sk.damageType === 'phys') {
+      p.attackCd = this._getBasicAttackCooldown();
+    } else if (sk.damageType === 'mag' && !isAuto) {
+      p.magicAutoGapTimer = Math.max(p.magicAutoGapTimer || 0, 1.0);
+    }
+
     const skLv = (p.skillLevels && p.skillLevels[skillId]) || 1;
     const cdRed = (skillId === 'dodge_roll' ? (this.perkBonus.dodgeCdReduction || 0) : (this.perkBonus.skillCdReduction || 0)) + Math.min(0.28, (skLv - 1) * 0.06);
     p.skillCooldowns[slotIndex] = Math.max(0.45, sk.cooldown * (1 - cdRed));
@@ -1895,7 +2085,7 @@ export class GameEngine {
     if (skillId === 'dodge_roll') {
       this._performLearnedDodge(moveVec);
       this.onHudDirty?.();
-      return;
+      return true;
     }
 
     const angle = this._getAimAngle();
@@ -1960,7 +2150,7 @@ export class GameEngine {
         target.telegraph = null;
         target.dashAnim = null;
         const maxDur = (sk.baseDuration || 2.5) + (skLv - 1) * (sk.durationPerLv || 1.0);
-        const mpDrain = Math.max(4, sk.mpPerSec * (1 - (this.perkBonus.mpCostReduction || 0)));
+        const mpDrain = sk.mpPerSec ? Math.max(4, sk.mpPerSec * (1 - (this.perkBonus.mpCostReduction || 0))) : 0;
         p.grappleState = {
           slotIndex,
           targetUid: target.uid,
@@ -2238,6 +2428,7 @@ export class GameEngine {
       }
     }
     this.onHudDirty?.();
+    return true;
   }
 
   _findNearestBeamTarget(maxDist = 460) {
@@ -2512,16 +2703,18 @@ export class GameEngine {
       return;
     }
 
-    // Drain MP continuously & track max duration (scales with skill level)
-    p.mp -= gr.mpPerSec * dt;
-    gr.elapsed += dt;
-    if (p.mp <= 0) {
-      p.mp = 0;
-      this._releaseGrapple();
-      this.addFloatingText(p.x, p.y - 22, 'MP 소진 (겨루기 해제)', '#a855f7');
-      this.onHudDirty?.();
-      return;
+    // Track max duration (and drain MP only if mpPerSec > 0)
+    if (gr.mpPerSec > 0) {
+      p.mp -= gr.mpPerSec * dt;
+      if (p.mp <= 0) {
+        p.mp = 0;
+        this._releaseGrapple();
+        this.addFloatingText(p.x, p.y - 22, 'MP 소진 (겨루기 해제)', '#a855f7');
+        this.onHudDirty?.();
+        return;
+      }
     }
+    gr.elapsed += dt;
     if (gr.elapsed >= gr.maxDuration) {
       this._releaseGrapple();
       this.onHudDirty?.();

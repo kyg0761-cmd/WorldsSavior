@@ -32,9 +32,7 @@ export class InputManager {
 
       if (code === 'KeyJ' || code === 'Space') {
         if (code === 'Space') e.preventDefault();
-        this.mouseWorldDir = null;
-        this.attackHeld = true;
-        this.cb.onAttack?.();
+        if (!e.repeat) this.cb.onToggleAutoMagic?.();
       } else if (code === 'Digit1') {
         this.cb.onSkill?.(0);
       } else if (code === 'Digit2') {
@@ -43,6 +41,8 @@ export class InputManager {
         this.cb.onSkill?.(2);
       } else if (code === 'Digit4') {
         this.cb.onSkill?.(3);
+      } else if (code === 'Digit5') {
+        this.cb.onSkill?.(4);
       } else if (code === 'KeyQ') {
         this.cb.onPotion?.();
       } else if (code === 'KeyE') {
@@ -74,15 +74,9 @@ export class InputManager {
     canvas.addEventListener('mousedown', (e) => {
       if (e.button !== 0) return;
       const rect = canvas.getBoundingClientRect();
-      const cx = rect.width / 2;
-      const cy = rect.height / 2;
-      const dx = e.clientX - rect.left - cx;
-      const dy = e.clientY - rect.top - cy;
-      if (this.cb.onCanvasClick?.(dx, dy)) return;
-      const len = Math.hypot(dx, dy) || 1;
-      this.mouseWorldDir = { x: dx / len, y: dy / len };
-      this.attackHeld = true;
-      this.cb.onAttack?.(this.mouseWorldDir);
+      const dx = e.clientX - rect.left - rect.width / 2;
+      const dy = e.clientY - rect.top - rect.height / 2;
+      this.cb.onCanvasClick?.(dx, dy);
     });
     canvas.addEventListener('touchstart', (e) => {
       const t = e.changedTouches[0];
@@ -169,22 +163,18 @@ export class InputManager {
       zone.addEventListener('touchcancel', endJoy);
     }
 
-    // Attack button (supports hold-to-attack)
-    const btnAttack = document.getElementById('btn-attack');
-    if (btnAttack) {
-      btnAttack.addEventListener('touchstart', (e) => {
+    // Auto-Magic Toggle button (replaces manual Attack button!)
+    const btnAutoMagic = document.getElementById('btn-auto-magic');
+    if (btnAutoMagic) {
+      btnAutoMagic.addEventListener('touchstart', (e) => {
         e.preventDefault();
-        this.attackHeld = true;
-        btnAttack.classList.add('pressed');
-        this.cb.onAttack?.();
+        btnAutoMagic.classList.add('pressed');
+        this.cb.onToggleAutoMagic?.();
       }, { passive: false });
-      const endAtk = () => {
-        this.attackHeld = false;
-        btnAttack.classList.remove('pressed');
-      };
-      btnAttack.addEventListener('touchend', endAtk);
-      btnAttack.addEventListener('touchcancel', endAtk);
-      btnAttack.addEventListener('click', () => this.cb.onAttack?.());
+      const endBtn = () => btnAutoMagic.classList.remove('pressed');
+      btnAutoMagic.addEventListener('touchend', endBtn);
+      btnAutoMagic.addEventListener('touchcancel', endBtn);
+      btnAutoMagic.addEventListener('click', () => this.cb.onToggleAutoMagic?.());
     }
 
     // Potion button
@@ -197,8 +187,8 @@ export class InputManager {
       btnPotion.addEventListener('click', () => this.cb.onPotion?.());
     }
 
-    // Skill buttons 0..3
-    for (let i = 0; i < 4; i++) {
+    // Skill buttons 0..4 (5 slots)
+    for (let i = 0; i < 5; i++) {
       const btn = document.getElementById(`btn-skill-${i}`);
       if (!btn) continue;
       btn.addEventListener('touchstart', (e) => {

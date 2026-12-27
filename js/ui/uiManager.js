@@ -374,21 +374,37 @@ export class UIManager {
       iPrompt.classList.add('hidden');
     }
 
-    // Skill Buttons & Cooldowns
+    // Auto-Magic Global Toggle Button
+    const btnAutoMagic = document.getElementById('btn-auto-magic');
+    const autoMagicLabel = document.getElementById('auto-magic-label');
+    if (btnAutoMagic && autoMagicLabel) {
+      const on = p.autoMagicEnabled !== false;
+      btnAutoMagic.classList.toggle('active', on);
+      btnAutoMagic.classList.toggle('off', !on);
+      autoMagicLabel.textContent = on ? '자동마법 ON' : '자동마법 OFF';
+    }
+
+    // Skill Buttons & Cooldowns (5 Slots)
     const curWeaponType = eng.derived ? eng.derived.weaponType : 'sword';
-    for (let i = 0; i < 4; i++) {
+    const autoFlags = p.skillAutoCast || [true, true, true, true, true];
+    for (let i = 0; i < 5; i++) {
       const btn = document.getElementById(`btn-skill-${i}`);
+      if (!btn) continue;
       const sid = p.equippedSkills[i];
       const sk = sid ? SKILLS[sid] : null;
       const mask = btn.querySelector('.cd-mask');
+      const autoDot = btn.querySelector('.sk-auto-dot');
       if (sk) {
         btn.classList.remove('empty');
         const lockedByWeapon = Boolean(sk.weaponReq && sk.weaponReq !== curWeaponType);
         const isBeam = Boolean(p.channelBeam && p.channelBeam.slotIndex === i);
         const isGrapple = Boolean(p.grappleState && p.grappleState.slotIndex === i);
         const isChanneling = isBeam || isGrapple;
+        const isAutoOn = Boolean(autoFlags[i]) && (sk.damageType !== 'mag' || p.autoMagicEnabled !== false);
         btn.classList.toggle('weapon-locked', lockedByWeapon);
         btn.classList.toggle('channeling', isChanneling);
+        btn.classList.toggle('auto-on', isAutoOn);
+        if (autoDot) autoDot.classList.toggle('hidden', !autoFlags[i]);
         btn.querySelector('.sk-icon').textContent = lockedByWeapon ? '🔒' : sk.icon;
         btn.querySelector('.sk-name').textContent = lockedByWeapon
           ? (sk.weaponReq === 'sword' ? '검 필요' : '활 필요')
@@ -397,7 +413,7 @@ export class UIManager {
             : isBeam
               ? '발사중'
               : sk.name.slice(0, 4);
-        const cd = p.skillCooldowns[i];
+        const cd = p.skillCooldowns[i] || 0;
         if (cd > 0 && !isChanneling) {
           const pct = Math.min(100, (cd / sk.cooldown) * 100);
           mask.style.height = `${pct}%`;
@@ -408,7 +424,8 @@ export class UIManager {
         }
       } else {
         btn.classList.add('empty');
-        btn.classList.remove('weapon-locked', 'channeling');
+        btn.classList.remove('weapon-locked', 'channeling', 'auto-on');
+        if (autoDot) autoDot.classList.add('hidden');
         btn.querySelector('.sk-icon').textContent = '·';
         btn.querySelector('.sk-name').textContent = '비어있음';
         mask.style.height = '0%';
@@ -665,22 +682,33 @@ export class UIManager {
         return `<div class="skill-unlock-hint">🔓 상위 해금 경로: ${text}</div>`;
       };
 
+      if (!Array.isArray(p.skillAutoCast)) p.skillAutoCast = [true, true, true, true, true];
+      while (p.skillAutoCast.length < 5) p.skillAutoCast.push(true);
+
       body.innerHTML = `
         <div class="skills-layout">
           <div class="panel-box">
             <div class="panel-title-row">
-              <h3>액티브 장착 슬롯 (슬롯 선택 후 아래 액티브 스킬을 클릭)</h3>
+              <h3>액티브 장착 슬롯 5개 (슬롯 선택 후 아래 스킬 클릭 · 슬롯별 자동 사용 설정)</h3>
               <button id="btn-char-open-skill-tree" class="btn btn-secondary btn-xs">📜 전체 스킬트리</button>
             </div>
+            <p class="muted-text" style="margin:0 0 8px">물리 스킬은 공격속도에 맞춰 일반 공격 대신 자동 시전되며 MP가 들지 않습니다. 마법 스킬은 1→5번 순서대로 1초 간격으로 자동 시전(자동마법 ON 시)됩니다.</p>
             <div class="skill-slot-bar">
-              ${[0, 1, 2, 3].map((i) => {
+              ${[0, 1, 2, 3, 4].map((i) => {
                 const sid = p.equippedSkills[i];
                 const sk = sid ? SKILLS[sid] : null;
+                const autoOn = Boolean(p.skillAutoCast[i]);
                 return `
-                  <button class="slot-pick-btn ${this.selectedSkillSlot === i ? 'selected' : ''}" data-pick-slot="${i}">
-                    <span class="slot-num">슬롯 ${i + 1}</span>
-                    <strong>${sk ? `${sk.icon} ${sk.name}` : '비어있음'}</strong>
-                  </button>
+                  <div class="slot-pick-wrap ${this.selectedSkillSlot === i ? 'selected' : ''}" data-pick-slot="${i}">
+                    <div class="slot-head-row">
+                      <span class="slot-num">슬롯 ${i + 1}</span>
+                      ${sk ? `<button class="slot-clear-btn" data-clear-slot="${i}" title="해제">✕</button>` : ''}
+                    </div>
+                    <strong class="slot-skill-title">${sk ? `${sk.icon} ${sk.name}` : '비어있음'}</strong>
+                    <button class="slot-auto-toggle ${autoOn ? 'on' : 'off'}" data-toggle-auto-slot="${i}">
+                      ${autoOn ? '⚡ 자동 ON' : '✋ 수동'}
+                    </button>
+                  </div>
                 `;
               }).join('')}
             </div>
@@ -688,14 +716,16 @@ export class UIManager {
 
           <div class="panel-box">
             <h3>⚔️ 습득한 액티브 스킬 (${activeLearned.length})</h3>
-            ${activeLearned.length === 0 ? '<p class="muted-text">아직 습득한 액티브 스킬이 없습니다. 안전지대 레벨업에서 보너스 스킬 카드를 노려보세요!</p>' : ''}
+            ${activeLearned.length === 0 ? '<p class="muted-text">아직 습득한 액티브 스킬이 없습니다. 레벨업에서 보너스 스킬 카드를 노려보세요!</p>' : ''}
             <div class="skill-grid">
               ${activeLearned.map((sid) => {
                 const sk = SKILLS[sid];
                 const skLv = (p.skillLevels && p.skillLevels[sid]) || 1;
                 const equippedIdx = p.equippedSkills.indexOf(sid);
                 const wpnBadge = sk.weaponReq ? `<span class="wpn-req-badge ${d.weaponType === sk.weaponReq ? 'ok' : 'warn'}">${WEAPON_REQ_LABELS[sk.weaponReq]}</span>` : '';
-                const mpDesc = sk.mpPerSec ? `MP ${sk.mpCost}(+${sk.mpPerSec}/초)` : `MP ${sk.mpCost}`;
+                const mpDesc = sk.mpCost > 0
+                  ? (sk.mpPerSec ? `MP ${sk.mpCost}(+${sk.mpPerSec}/초)` : `MP ${sk.mpCost}`)
+                  : 'MP 없음';
                 return `
                   <div class="skill-card ${equippedIdx !== -1 ? 'equipped' : ''}" data-assign-skill="${sid}">
                     <div class="skill-card-top">
@@ -747,9 +777,32 @@ export class UIManager {
       });
 
       body.querySelectorAll('[data-pick-slot]').forEach((btn) => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', (e) => {
+          if (e.target.closest('[data-toggle-auto-slot]') || e.target.closest('[data-clear-slot]')) return;
           this.selectedSkillSlot = Number(btn.dataset.pickSlot);
           this.renderCharacterModal();
+        });
+      });
+
+      body.querySelectorAll('[data-toggle-auto-slot]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const idx = Number(btn.dataset.toggleAutoSlot);
+          p.skillAutoCast[idx] = !p.skillAutoCast[idx];
+          this.app.audio.play(p.skillAutoCast[idx] ? 'perk' : 'coin');
+          this.renderCharacterModal();
+          this.updateHud();
+        });
+      });
+
+      body.querySelectorAll('[data-clear-slot]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const idx = Number(btn.dataset.clearSlot);
+          p.equippedSkills[idx] = null;
+          this.app.audio.play('coin');
+          this.renderCharacterModal();
+          this.updateHud();
         });
       });
 
@@ -1424,7 +1477,7 @@ export class UIManager {
       const lvReqText = minLv > 0 ? `Lv.${minLv}+` : 'Lv.0+';
       const costInfo = isPassive
         ? '상시 패시브'
-        : `${sk.mpPerSec ? `MP ${sk.mpCost}(+${sk.mpPerSec}/초)` : `MP ${sk.mpCost}`} · 쿨 ${sk.cooldown}초`;
+        : `${sk.mpCost > 0 ? (sk.mpPerSec ? `MP ${sk.mpCost}(+${sk.mpPerSec}/초)` : `MP ${sk.mpCost}`) : 'MP 없음'} · 쿨 ${sk.cooldown}초`;
 
       return `
         <div class="st-node tier-${sk.tier} ${isPassive ? 'is-passive' : 'is-active'} ${isLearned ? 'learned' : ''}">

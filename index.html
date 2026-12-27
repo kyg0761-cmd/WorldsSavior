@@ -32,7 +32,7 @@
       <div class="hub-container">
         <header class="hub-header">
           <div class="hub-title-block">
-            <div class="hub-badge">OPEN-FIELD ACTION ROGUELIKE RPG · v1.1.28</div>
+            <div class="hub-badge">OPEN-FIELD ACTION ROGUELIKE RPG · v1.1.29</div>
             <h1 class="hub-title">WORLDS SAVIOR</h1>
             <p class="hub-subtitle">무너지는 세계들을 구원하고 영혼의 힘을 쌓아가세요</p>
           </div>
@@ -82,7 +82,7 @@
         <main class="stage-grid" id="stage-list"></main>
 
         <footer class="hub-footer">
-          <span>조작: [모바일] 왼손 이동 · 오른손 공격/스킬/물약 &nbsp;|&nbsp; [PC] WASD 이동 · Space/J/클릭 공격 · 1~4 스킬 · Q 물약 · E 상호작용 · C 캐릭터 &nbsp;|&nbsp; v1.1.28</span>
+          <span>조작: [모바일] 왼손 이동 · 자동 공격 · 오른손 5스킬/자동마법/물약 &nbsp;|&nbsp; [PC] WASD 이동 · Space 자동마법 토글 · 1~5 스킬 · Q 물약 · E 상호작용 · C 캐릭터 &nbsp;|&nbsp; v1.1.29</span>
         </footer>
       </div>
     </section>
@@ -170,31 +170,42 @@
           </div>
         </div>
 
-        <!-- Right Action Cluster -->
+        <!-- Right Action Cluster (5 Skill Slots + Potion + Auto-Magic Toggle) -->
         <div class="action-cluster">
           <div class="skill-arc">
             <button class="skill-btn" data-skill-slot="0" id="btn-skill-0">
-              <span class="sk-icon">⚔</span>
-              <span class="sk-name">스킬1</span>
+              <span class="sk-icon">·</span>
+              <span class="sk-name">비어있음</span>
               <span class="sk-key">1</span>
+              <span class="sk-auto-dot hidden">A</span>
               <div class="cd-mask"></div>
             </button>
             <button class="skill-btn" data-skill-slot="1" id="btn-skill-1">
               <span class="sk-icon">·</span>
               <span class="sk-name">비어있음</span>
               <span class="sk-key">2</span>
+              <span class="sk-auto-dot hidden">A</span>
               <div class="cd-mask"></div>
             </button>
             <button class="skill-btn" data-skill-slot="2" id="btn-skill-2">
               <span class="sk-icon">·</span>
               <span class="sk-name">비어있음</span>
               <span class="sk-key">3</span>
+              <span class="sk-auto-dot hidden">A</span>
               <div class="cd-mask"></div>
             </button>
             <button class="skill-btn" data-skill-slot="3" id="btn-skill-3">
               <span class="sk-icon">·</span>
               <span class="sk-name">비어있음</span>
               <span class="sk-key">4</span>
+              <span class="sk-auto-dot hidden">A</span>
+              <div class="cd-mask"></div>
+            </button>
+            <button class="skill-btn" data-skill-slot="4" id="btn-skill-4">
+              <span class="sk-icon">·</span>
+              <span class="sk-name">비어있음</span>
+              <span class="sk-key">5</span>
+              <span class="sk-auto-dot hidden">A</span>
               <div class="cd-mask"></div>
             </button>
           </div>
@@ -204,9 +215,9 @@
               <span id="hud-potion-count" class="act-count">3</span>
               <span class="sk-key">Q</span>
             </button>
-            <button id="btn-attack" class="action-btn attack-btn">
-              <span class="act-icon">⚔️</span>
-              <span class="act-label">공격</span>
+            <button id="btn-auto-magic" class="action-btn attack-btn auto-magic-btn active">
+              <span class="act-icon">🔮</span>
+              <span id="auto-magic-label" class="act-label">자동마법 ON</span>
             </button>
           </div>
         </div>
@@ -296,7 +307,7 @@
     <div id="modal-pause" class="modal-backdrop hidden">
       <div class="modal-window modal-sm">
         <div class="modal-header">
-          <h2>일시정지 <small class="muted-text">v1.1.28</small></h2>
+          <h2>일시정지 <small class="muted-text">v1.1.29</small></h2>
           <button class="btn-close" data-close="modal-pause">✕</button>
         </div>
         <div class="modal-body pause-body">

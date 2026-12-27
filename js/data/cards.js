@@ -65,7 +65,9 @@ function buildSkillCard(skillId, player) {
   const weaponLabel = sk.weaponReq ? WEAPON_REQ_LABELS[sk.weaponReq] : null;
   const reqPart = reqName ? ` · 선행: ${reqName}` : '';
   const wpnPart = weaponLabel ? ` · ${weaponLabel}` : '';
-  const mpText = sk.mpPerSec ? `MP ${sk.mpCost} (+${sk.mpPerSec}/초)` : `MP ${sk.mpCost}`;
+  const mpText = sk.mpCost > 0
+    ? (sk.mpPerSec ? `MP ${sk.mpCost} (+${sk.mpPerSec}/초)` : `MP ${sk.mpCost}`)
+    : 'MP 소모 없음';
 
   return {
     id: `c_sk_${skillId}`,
