@@ -188,7 +188,7 @@ export function computeDerivedStats(player, perkBonus) {
   }
 
   // Unit Accuracy Rating (명중력) & Evasion Rating (회피력)
-  const accuracy = 10 + total.dex * 1.2 + total.per * 0.8 + (perkBonus.accuracyFlat || 0);
+  const accuracy = 10 + total.dex * 0.6 + total.per * 1.4 + (perkBonus.accuracyFlat || 0);
 
   let moveSpeed = (96 + total.agi * 3.4) * (1 + (perkBonus.moveSpeedPct || 0));
   if (fleetLv > 0) {
