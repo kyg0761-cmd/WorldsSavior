@@ -288,8 +288,9 @@ export function generateWorldMap(stage, seed = Math.floor(Math.random() * 1e9)) 
       { id: 'smith', kind: 'smith', name: '왕실 대장장이', sprite: 'npc_smith', x: (campCenter.x + 3.2) * TILE_SIZE, y: (campCenter.y - 1.2) * TILE_SIZE, tab: 'smith' }
     );
 
+    // Royal Knights stationed slightly deeper INSIDE the Kingdom walls so they don't kill-steal outside meadow mobs!
     const knightOffsets = [
-      [0, -9.5], [9.5, 0], [8.5, -2.5], [2.5, -8.5], [4.5, 3.5]
+      [0, -6.8], [6.8, 0], [5.8, -2.2], [2.2, -5.8], [3.5, 3.0]
     ];
     for (const [ox, oy] of knightOffsets) {
       allies.push(createAllyInstance('knight', (campCenter.x + ox) * TILE_SIZE, (campCenter.y + oy) * TILE_SIZE, 'human_kingdom', `ally_${allyUid++}`));
@@ -400,7 +401,7 @@ export function generateWorldMap(stage, seed = Math.floor(Math.random() * 1e9)) 
 
       for (let g = 0; g < 5; g++) {
         const ga = (Math.PI * 2 * g) / 5 + 0.3;
-        allies.push(createAllyInstance('guard', vx + Math.cos(ga) * 90, vy + Math.sin(ga) * 90, vd.id, `ally_${allyUid++}`));
+        allies.push(createAllyInstance('guard', vx + Math.cos(ga) * 72, vy + Math.sin(ga) * 72, vd.id, `ally_${allyUid++}`));
       }
     }
 

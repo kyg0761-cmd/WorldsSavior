@@ -969,7 +969,7 @@ export class GameEngine {
         if (aliveGuards < 5) {
           const ang = Math.random() * Math.PI * 2;
           w.allies.push(
-            createAllyInstance('guard', v.x + Math.cos(ang) * 85, v.y + Math.sin(ang) * 85, v.id, `ally_re_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`)
+            createAllyInstance('guard', v.x + Math.cos(ang) * 72, v.y + Math.sin(ang) * 72, v.id, `ally_re_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`)
           );
         }
       }
@@ -987,7 +987,7 @@ export class GameEngine {
         if (aliveKnights < 6) {
           const ang = Math.random() * Math.PI * 2;
           w.allies.push(
-            createAllyInstance('knight', w.kingdom.x + Math.cos(ang) * 140, w.kingdom.y + Math.sin(ang) * 140, 'human_kingdom', `ally_kn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`)
+            createAllyInstance('knight', w.kingdom.x + Math.cos(ang) * 115, w.kingdom.y + Math.sin(ang) * 115, 'human_kingdom', `ally_kn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`)
           );
         }
       }
@@ -1177,8 +1177,8 @@ export class GameEngine {
         w.allies.push(
           createAllyInstance(
             'knight',
-            w.kingdom.x + Math.cos(a) * 140,
-            w.kingdom.y + Math.sin(a) * 140,
+            w.kingdom.x + Math.cos(a) * 115,
+            w.kingdom.y + Math.sin(a) * 115,
             'human_kingdom',
             `ally_war_${Date.now()}_${i}`
           )
@@ -1497,7 +1497,7 @@ export class GameEngine {
     const allies = this.world.allies;
     if (!allies || allies.length === 0) return;
 
-    const MAX_GUARD_PATH_TILES = 11;
+    const MAX_GUARD_PATH_TILES = 6;
 
     for (const a of allies) {
       if (a.dead) continue;
@@ -1505,13 +1505,17 @@ export class GameEngine {
       if (a.attackCd > 0) a.attackCd -= dt;
       a._aggroCd = (a._aggroCd ?? Math.random() * 0.25) - dt;
 
-      const scanRadius = a.kind === 'knight' ? 320 : 250;
+      // Tighter defensive vision & home leash so guards defend their village/kingdom without stealing player's field mobs!
+      const scanRadius = a.kind === 'knight' ? 165 : 150;
+      const maxLeash = a.kind === 'knight' ? 210 : 185;
       let target = a._targetUid ? this.world.enemies.find((e) => e.uid === a._targetUid && !e.dead) : null;
+      if (target && Math.hypot(target.x - a.homeX, target.y - a.homeY) > maxLeash) {
+        target = null;
+        a._targetUid = null;
+      }
 
       // Always re-evaluate if cooldown elapsed, no target, or target moved far away!
-      // Picks the enemy with the shortest ACTUAL walkable path distance (ignores overly long wall detours,
-      // and immediately switches when a closer enemy appears on the same side of the wall!).
-      if (a._aggroCd <= 0 || !target || Math.hypot(target.x - a.x, target.y - a.y) > scanRadius * 1.25) {
+      if (a._aggroCd <= 0 || !target || Math.hypot(target.x - a.x, target.y - a.y) > scanRadius * 1.2) {
         a._aggroCd = 0.25 + Math.random() * 0.1;
         let bestEnemy = null;
         let bestEffDist = Infinity;
@@ -1519,6 +1523,7 @@ export class GameEngine {
 
         for (const e of this.world.enemies) {
           if (e.dead) continue;
+          if (Math.hypot(e.x - a.homeX, e.y - a.homeY) > maxLeash) continue;
           const d = Math.hypot(e.x - a.x, e.y - a.y);
           if (d >= scanRadius || d >= bestEffDist) continue;
 
@@ -1543,12 +1548,13 @@ export class GameEngine {
         a._navPath = bestPath;
         a._navRefresh = 0.45;
       } else if (target) {
-        // Quick check every frame: if a much closer CLEAR-LOS enemy appears, switch immediately!
+        // Quick check every frame: if a much closer CLEAR-LOS enemy appears within leash, switch immediately!
         const curDist = this._hasClearLine(a.x, a.y, target.x, target.y)
           ? Math.hypot(target.x - a.x, target.y - a.y)
           : Math.hypot(target.x - a.x, target.y - a.y) + 96;
         for (const e of this.world.enemies) {
           if (e.dead || e === target) continue;
+          if (Math.hypot(e.x - a.homeX, e.y - a.homeY) > maxLeash) continue;
           const d = Math.hypot(e.x - a.x, e.y - a.y);
           if (d + 20 < curDist && d < scanRadius && this._hasClearLine(a.x, a.y, e.x, e.y)) {
             target = e;
