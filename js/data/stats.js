@@ -205,7 +205,8 @@ export function computeDerivedStats(player, perkBonus) {
   const parryBonus = parryLv > 0 ? total.dex * (0.8 + (parryLv - 1) * 0.35) : 0;
   const fleetEvade = fleetLv > 0 ? total.agi * (0.5 + (fleetLv - 1) * 0.25) : 0;
   const smokeEvade = buffs.smokeStep > 0 ? 18 : 0;
-  const evasion = 5 + total.agi * 1.2 + total.per * 0.6 + eqEva + parryBonus + fleetEvade + smokeEvade + (perkBonus.evasionFlat || 0);
+  const deflectEvade = buffs.deflectStance > 0 ? 12 + total.dex * 1.0 : 0;
+  const evasion = 5 + total.agi * 1.2 + total.per * 0.6 + eqEva + parryBonus + fleetEvade + smokeEvade + deflectEvade + (perkBonus.evasionFlat || 0);
 
   let maxHp = 50 + total.vit * 10 + (player.level - 1) * 5 + eqHp;
   maxHp += total.mag * (perkBonus.magToHpRatio || 0);

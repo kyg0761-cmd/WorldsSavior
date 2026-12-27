@@ -632,6 +632,15 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(p.x, p.y, 20, 0, Math.PI * 2);
       ctx.stroke();
+    } else if (p.buffs.deflectStance > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.85)';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 21 + Math.sin(this.time * 10) * 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     } else if (p.buffs.hawkEye > 0) {
       ctx.strokeStyle = 'rgba(56,189,248,0.55)';
       ctx.lineWidth = 1.5;
@@ -670,6 +679,37 @@ export class Renderer {
       ctx.arc(p.x, p.y, 25.5, ga - 0.65, ga + 0.65);
       ctx.stroke();
       ctx.restore();
+    }
+
+    // Active Grapple Hold visual (interlocking clash rings + binding lines + remaining hold bar!)
+    if (p.grappleState) {
+      const gr = p.grappleState;
+      const t = world.enemies.find((e) => e.uid === gr.targetUid && !e.dead);
+      if (t) {
+        const remRatio = Math.max(0, 1 - gr.elapsed / gr.maxDuration);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(251, 146, 60, 0.9)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(t.x, t.y);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, t.radius + 7 + Math.sin(this.time * 16) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Grapple remaining duration bar above target
+        ctx.fillStyle = 'rgba(0,0,0,0.78)';
+        ctx.fillRect(t.x - 24, t.y - t.radius - 20, 48, 5);
+        ctx.fillStyle = '#fb923c';
+        ctx.fillRect(t.x - 23, t.y - t.radius - 19, Math.max(0, 46 * remRatio), 3);
+        ctx.restore();
+      }
     }
 
     // 11.5. Goblin King Spirit Ascension (semi-transparent gray ghost + golden halo ring floating skyward!)

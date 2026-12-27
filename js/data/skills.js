@@ -4,7 +4,7 @@
  */
 export const SKILLS = {
   // =========================================================================
-  // 1. DEFENSE / PARRY LINE (가드 -> 패링 -> 응수)
+  // 1. MELEE COMBAT BASIC LINE (가드 -> 스매시 -> 겨루기 -> 넉백)
   // =========================================================================
   guard_block: {
     id: 'guard_block',
@@ -13,7 +13,7 @@ export const SKILLS = {
     kind: 'active',
     tier: 1,
     requires: null,
-    style: '방어',
+    style: '근접 전투',
     category: 'warrior',
     damageType: 'buff',
     mpCost: 16,
@@ -21,13 +21,79 @@ export const SKILLS = {
     duration: 10.0,
     desc: '10초간 가장 가까운 적을 천천히 추적하는 전방 방벽을 전개해 정면에서 들어오는 피해를 [(힘+강인함)×45%+]만큼 감소시킵니다.'
   },
+  melee_smash: {
+    id: 'melee_smash',
+    name: '스매시',
+    icon: '💥',
+    kind: 'active',
+    tier: 2,
+    requires: 'guard_block',
+    style: '근접 전투',
+    category: 'warrior',
+    damageType: 'phys',
+    mpCost: 20,
+    cooldown: 4.2,
+    range: 64,
+    arc: Math.PI * 0.45,
+    scale: 2.35,
+    desc: '전방 단일 대상에게 온 힘을 실어 강하게 내리쳐 막대한 물리 피해를 입힙니다.'
+  },
+  grapple_hold: {
+    id: 'grapple_hold',
+    name: '겨루기',
+    icon: '🤼',
+    kind: 'active',
+    tier: 3,
+    requires: 'melee_smash',
+    style: '근접 전투',
+    category: 'warrior',
+    damageType: 'phys',
+    mpCost: 14,
+    mpPerSec: 12,
+    cooldown: 7.0,
+    range: 72,
+    baseDuration: 2.5,
+    durationPerLv: 1.0,
+    tickScale: 0.65,
+    desc: '단일 적에게 명중 시 제압해 마나를 지속 소모하며 피해를 입힙니다. [내 힘 vs 상대의 힘+손놀림+민첩성]에 따라 상대가 도중 탈출할 수 있으며, 최대 지속 시간은 스킬 레벨에 비례합니다.'
+  },
+  knockback_passive: {
+    id: 'knockback_passive',
+    name: '넉백',
+    icon: '💨',
+    kind: 'passive',
+    tier: 4,
+    requires: 'grapple_hold',
+    style: '근접 전투',
+    category: 'warrior',
+    desc: '[패시브] 모든 일반 근접 공격 및 근접 공격 스킬에 적용됩니다. [내 힘 - 상대의 (힘+강인함)] 차이만큼 적을 강하게 밀쳐냅니다.'
+  },
+
+  // =========================================================================
+  // 1-B. COUNTER / PARRY LINE (흘리기 -> 패링 -> 응수 / 수호의 외침)
+  // =========================================================================
+  deflect_stance: {
+    id: 'deflect_stance',
+    name: '흘리기',
+    icon: '🔰',
+    kind: 'active',
+    tier: 1,
+    requires: null,
+    style: '방어/반격',
+    category: 'warrior',
+    damageType: 'buff',
+    mpCost: 14,
+    cooldown: 6.0,
+    duration: 3.0,
+    desc: '3초간 적의 공격을 흘려보낼 태세를 갖춰 회피력이 [손놀림×1.0 + 12] 상승하며, 회피 성공 시 주변 적에게 역습 피해를 입힙니다.'
+  },
   parry_passive: {
     id: 'parry_passive',
     name: '패링',
     icon: '🤺',
     kind: 'passive',
     tier: 2,
-    requires: 'guard_block',
+    requires: 'deflect_stance',
     style: '방어/반격',
     category: 'warrior',
     desc: '[패시브] 손놀림에 비례해 회피력(손놀림×0.8+)이 상승하며, 패링 회피 성공 시 피해를 막고 주변 적에게 반격 충격을 줍니다.'
@@ -49,7 +115,7 @@ export const SKILLS = {
     icon: '✝️',
     kind: 'active',
     tier: 2,
-    requires: 'guard_block',
+    requires: 'deflect_stance',
     style: '성기사풍',
     category: 'warrior',
     damageType: 'buff',
@@ -426,6 +492,25 @@ export const WEAPON_REQ_LABELS = {
 
 export const SKILL_TREE_GROUPS = [
   {
+    id: 'melee_basic',
+    title: '🥊 근접 전투 계열',
+    color: '#fb923c',
+    subtitle: '방벽 가드 · 강타 스매시 · 제압 겨루기 · 힘 비례 넉백',
+    paths: [
+      ['guard_block', 'melee_smash', 'grapple_hold', 'knockback_passive']
+    ]
+  },
+  {
+    id: 'defense',
+    title: '🤺 방어 / 반격 계열',
+    color: '#38bdf8',
+    subtitle: '공격 흘리기 · 손놀림 패링 & 확정 치명타 응수',
+    paths: [
+      ['deflect_stance', 'parry_passive', 'riposte_passive'],
+      ['deflect_stance', 'guard_shout']
+    ]
+  },
+  {
     id: 'sword',
     title: '⚔️ 검술 계열',
     color: '#f97316',
@@ -433,16 +518,6 @@ export const SKILL_TREE_GROUPS = [
     paths: [
       ['power_slash', 'keen_edge', 'aura_blade', 'wind_cleave'],
       ['power_slash', 'whirlwind']
-    ]
-  },
-  {
-    id: 'defense',
-    title: '🛡️ 방어 / 반격 계열',
-    color: '#38bdf8',
-    subtitle: '전방 방벽 가드 · 손놀림 패링 & 응수',
-    paths: [
-      ['guard_block', 'parry_passive', 'riposte_passive'],
-      ['guard_block', 'guard_shout']
     ]
   },
   {

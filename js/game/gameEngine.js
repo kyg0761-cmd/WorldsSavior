@@ -122,9 +122,11 @@ export class GameEngine {
       hitFlash: 0,
       dodgeDir: { x: 1, y: 0 },
       channelBeam: null,
+      grappleState: null,
       buffs: {
         guardBlock: 0,
         guardAngle: 0,
+        deflectStance: 0,
         guardShout: 0,
         hawkEye: 0,
         smokeStep: 0,
@@ -219,6 +221,7 @@ export class GameEngine {
 
     this.player = saved.player;
     this.player.channelBeam = null;
+    this.player.grappleState = null;
     if (typeof this.player.pendingLevelUps !== 'number') {
       this.player.pendingLevelUps = Math.floor((this.player.statPoints || 0) / 3);
     }
@@ -229,6 +232,7 @@ export class GameEngine {
     if (!this.player.buffs) this.player.buffs = {};
     if (typeof this.player.buffs.guardBlock !== 'number') this.player.buffs.guardBlock = 0;
     if (typeof this.player.buffs.guardAngle !== 'number') this.player.buffs.guardAngle = 0;
+    if (typeof this.player.buffs.deflectStance !== 'number') this.player.buffs.deflectStance = 0;
     if (typeof this.player.buffs.riposte !== 'number') this.player.buffs.riposte = 0;
     if (!isPositionWalkable(this.world, this.player.x, this.player.y, this.player.radius * 0.7)) {
       this.player.x = this.world.campPos.x;
@@ -412,7 +416,7 @@ export class GameEngine {
     for (let i = 0; i < 4; i++) {
       p.skillCooldowns[i] = Math.max(0, p.skillCooldowns[i] - dt);
     }
-    for (const key of ['guardBlock', 'guardShout', 'hawkEye', 'smokeStep', 'counterAtk', 'riposte', 'shadowHaste', 'killHaste']) {
+    for (const key of ['guardBlock', 'deflectStance', 'guardShout', 'hawkEye', 'smokeStep', 'counterAtk', 'riposte', 'shadowHaste', 'killHaste']) {
       if (p.buffs[key] > 0) p.buffs[key] = Math.max(0, p.buffs[key] - dt);
     }
 
@@ -432,8 +436,8 @@ export class GameEngine {
       }
     }
 
-    // MP natural regen (paused while channeling Thunder Beam); HP auto-regen ONLY in Safe Zones (scales with VIT!)
-    if (!p.channelBeam) {
+    // MP natural regen (paused while channeling Thunder Beam or Grapple); HP auto-regen ONLY in Safe Zones (scales with VIT!)
+    if (!p.channelBeam && !p.grappleState) {
       p.mp = Math.min(p.maxMp, p.mp + this.derived.mpRegen * dt);
     }
     const curZoneNow = getZoneAt(this.world, this.stage, p.x, p.y);
@@ -442,7 +446,7 @@ export class GameEngine {
       const safeHealRate = this.derived.safeHealPctPerSec || 0.08;
       const safeMpRate = this.derived.safeMpPctPerSec || 0.22;
       p.hp = Math.min(p.maxHp, p.hp + p.maxHp * safeHealRate * dt);
-      if (!p.channelBeam) {
+      if (!p.channelBeam && !p.grappleState) {
         p.mp = Math.min(p.maxMp, p.mp + p.maxMp * safeMpRate * dt);
       }
     }
@@ -460,7 +464,7 @@ export class GameEngine {
       const spd = this.derived.moveSpeed * roadMult * 2.45;
       this._moveEntity(p, p.dodgeDir.x * spd * dt, p.dodgeDir.y * spd * dt);
       if (Math.random() < 0.55) this.spawnParticle(p.x, p.y, '#94a3b8', 3, 0.22);
-    } else {
+    } else if (!p.grappleState) {
       const mv = input.getMoveVector();
       if (Math.abs(mv.x) > 0.05 || Math.abs(mv.y) > 0.05) {
         const beamSlow = p.channelBeam ? 0.68 : 1.0;
@@ -477,9 +481,12 @@ export class GameEngine {
       this.performBasicAttack(input.mouseWorldDir);
     }
 
-    // Continuous 4-tier Lightning Beam Channeling
+    // Continuous 4-tier Lightning Beam Channeling & 3-tier Grapple Channeling
     if (p.channelBeam) {
       this._updateChannelBeam(dt);
+    }
+    if (p.grappleState) {
+      this._updateGrapple(dt);
     }
 
     // Fog of War & Zone (single-slot top-center transparent zone indicator)
@@ -1717,6 +1724,9 @@ export class GameEngine {
     if (p.channelBeam) {
       p.channelBeam = null;
     }
+    if (p.grappleState) {
+      this._releaseGrapple();
+    }
     if (p.attackCd > 0) return;
 
     const wType = this.derived.weaponType || 'sword';
@@ -1846,13 +1856,18 @@ export class GameEngine {
     const sk = SKILLS[skillId];
     if (!sk) return;
 
-    // Pressing any skill button stops an active Thunder Beam channel!
-    // If pressing the same Thunder Beam slot while channeling, simply stop the beam cleanly.
+    // Pressing any skill button stops an active Thunder Beam or Grapple channel!
     if (p.channelBeam) {
       const sameBeamSlot = p.channelBeam.slotIndex === slotIndex && skillId === 'thunder_beam';
       p.channelBeam = null;
       this.onHudDirty?.();
       if (sameBeamSlot) return;
+    }
+    if (p.grappleState) {
+      const sameGrappleSlot = p.grappleState.slotIndex === slotIndex && skillId === 'grapple_hold';
+      this._releaseGrapple();
+      this.onHudDirty?.();
+      if (sameGrappleSlot) return;
     }
 
     if (p.skillCooldowns[slotIndex] > 0) return;
@@ -1897,6 +1912,68 @@ export class GameEngine {
         p.buffs.guardAngle = nearAng !== null ? nearAng : p.facingAngle;
         const mit = Math.round((this.derived.totalStats.str + this.derived.totalStats.vit) * (0.45 + (skLv - 1) * 0.08));
         this.addFloatingText(p.x, p.y - 24, `가드! (-${mit})`, '#38bdf8');
+        break;
+      }
+      case 'deflect_stance': {
+        this.audio.play('perk');
+        const dur = sk.duration + (skLv - 1) * 0.4;
+        p.buffs.deflectStance = dur;
+        this.addFloatingText(p.x, p.y - 24, '🔰 흘리기 태세!', '#4ade80');
+        for (let i = 0; i < 10; i++) this.spawnParticle(p.x, p.y, '#4ade80', 3, 0.35);
+        break;
+      }
+      case 'melee_smash': {
+        this.audio.play('crit');
+        const dmg = Math.round(this.derived.physAtk * sk.scale * skillMult);
+        this.slashes.push({ x: p.x, y: p.y, angle, range: sk.range, arc: sk.arc, color: '#fb923c', timer: 0.22, maxTimer: 0.22 });
+        this.camera.shake = Math.max(this.camera.shake, 5);
+        this._meleeHitCheck(p.x, p.y, angle, sk.range, sk.arc, dmg, 'phys', false, 24, true);
+        break;
+      }
+      case 'grapple_hold': {
+        // Find single closest living revealed enemy in grapple reach
+        let target = null;
+        let bestD = sk.range + 22;
+        for (const e of this.world.enemies) {
+          if (e.dead || !e.revealed) continue;
+          const d = Math.hypot(e.x - p.x, e.y - p.y);
+          if (d <= sk.range + e.radius && d < bestD) {
+            bestD = d;
+            target = e;
+          }
+        }
+        if (!target) {
+          this.audio.play('miss');
+          this.addFloatingText(p.x, p.y - 24, '대상이 너무 멉니다!', '#94a3b8');
+          break;
+        }
+        // Accuracy check is mandatory to land Grapple!
+        const hitChance = computeHitChance(this.derived.accuracy, target.evasion);
+        if (Math.random() * 100 >= hitChance) {
+          this.audio.play('miss');
+          this.addFloatingText(target.x, target.y - 20, '겨루기 빗나감!', '#94a3b8');
+          break;
+        }
+        // Grapple latched! Suppress enemy and drain MP continuously while dealing crushing damage
+        target.grappleLocked = true;
+        target.attackWindup = null;
+        target.telegraph = null;
+        target.dashAnim = null;
+        const maxDur = (sk.baseDuration || 2.5) + (skLv - 1) * (sk.durationPerLv || 1.0);
+        const mpDrain = Math.max(4, sk.mpPerSec * (1 - (this.perkBonus.mpCostReduction || 0)));
+        p.grappleState = {
+          slotIndex,
+          targetUid: target.uid,
+          elapsed: 0,
+          maxDuration: maxDur,
+          tickTimer: 0.15,
+          escapeTimer: 0.5,
+          mpPerSec: mpDrain,
+          tickDamage: Math.max(1, Math.round(this.derived.physAtk * (sk.tickScale || 0.65) * skillMult))
+        };
+        this.audio.play('hit');
+        this.addFloatingText(target.x, target.y - 24, '🤼 겨루기 제압!', '#facc15');
+        for (let i = 0; i < 10; i++) this.spawnParticle(target.x, target.y, '#fb923c', 3.5, 0.35);
         break;
       }
       case 'power_slash': {
@@ -1975,7 +2052,7 @@ export class GameEngine {
             if (e.dead || hitSet.has(e.uid)) continue;
             if (Math.hypot(e.x - p.x, e.y - p.y) < e.radius + 26) {
               hitSet.add(e.uid);
-              this._damageEnemy(e, dmg, 'phys', false);
+              this._damageEnemy(e, dmg, 'phys', false, 0, 8, true);
             }
           }
         }
@@ -2321,7 +2398,7 @@ export class GameEngine {
         }
       }
       if (bestKind === 'enemy') {
-        this._damageEnemy(bestTarget, baseDamage, dmgType, isBasic, bonusMagic, knockback);
+        this._damageEnemy(bestTarget, baseDamage, dmgType, isBasic, bonusMagic, knockback, true);
       } else if (bestKind === 'camp') {
         this._damageGoblinCamp(bestTarget, baseDamage + bonusMagic);
       }
@@ -2339,7 +2416,7 @@ export class GameEngine {
         while (diff < -Math.PI) diff += Math.PI * 2;
         if (Math.abs(diff) > arc * 0.55) continue;
       }
-      this._damageEnemy(e, baseDamage, dmgType, isBasic, bonusMagic, knockback);
+      this._damageEnemy(e, baseDamage, dmgType, isBasic, bonusMagic, knockback, true);
     }
 
     // Also hit destructible Goblin Camp Totems!
@@ -2400,7 +2477,107 @@ export class GameEngine {
     }
   }
 
-  _damageEnemy(e, rawDamage, dmgType, isBasic = false, bonusMagic = 0, knockback = 8) {
+  _getUnitCombatStats(unit) {
+    if (unit === this.player) {
+      return this.derived.totalStats;
+    }
+    const lv = unit.level || 1;
+    const bossBonus = unit.isBoss ? 12 : unit.isElite ? 5 : 0;
+    const bossVitBonus = unit.isBoss ? 16 : unit.isElite ? 6 : 0;
+    return {
+      str: Math.max(3, Math.round((unit.physAtk || 12) * 0.45 + lv * 0.35 + bossBonus)),
+      dex: Math.max(3, Math.round((unit.accuracy || 20) * 0.35)),
+      agi: Math.max(3, Math.round((unit.evasion || 12) * 0.45)),
+      vit: Math.max(1, Math.round((unit.defense || 2) * 0.8 + lv * 0.45 + bossVitBonus))
+    };
+  }
+
+  _releaseGrapple() {
+    const p = this.player;
+    if (!p || !p.grappleState) return;
+    const target = this.world?.enemies?.find((e) => e.uid === p.grappleState.targetUid);
+    if (target) target.grappleLocked = false;
+    p.grappleState = null;
+  }
+
+  _updateGrapple(dt) {
+    const p = this.player;
+    const gr = p.grappleState;
+    if (!gr) return;
+
+    const target = this.world.enemies.find((e) => e.uid === gr.targetUid && !e.dead);
+    if (!target) {
+      this._releaseGrapple();
+      this.onHudDirty?.();
+      return;
+    }
+
+    // Drain MP continuously & track max duration (scales with skill level)
+    p.mp -= gr.mpPerSec * dt;
+    gr.elapsed += dt;
+    if (p.mp <= 0) {
+      p.mp = 0;
+      this._releaseGrapple();
+      this.addFloatingText(p.x, p.y - 22, 'MP 소진 (겨루기 해제)', '#a855f7');
+      this.onHudDirty?.();
+      return;
+    }
+    if (gr.elapsed >= gr.maxDuration) {
+      this._releaseGrapple();
+      this.onHudDirty?.();
+      return;
+    }
+
+    // Keep target locked close in front of player
+    target.grappleLocked = true;
+    const ang = Math.atan2(target.y - p.y, target.x - p.x);
+    p.facingAngle = ang;
+    p.facingX = Math.cos(ang) >= 0 ? 1 : -1;
+    const dist = Math.hypot(target.x - p.x, target.y - p.y);
+    const holdDist = p.radius + target.radius + 10;
+    if (dist > holdDist + 4) {
+      this._moveEntity(target, -Math.cos(ang) * 140 * dt, -Math.sin(ang) * 140 * dt);
+    }
+
+    // Periodic escape roll: User STR vs Target (STR + DEX + AGI)
+    gr.escapeTimer -= dt;
+    if (gr.escapeTimer <= 0) {
+      gr.escapeTimer = 0.5;
+      const myStr = this._getUnitCombatStats(p).str;
+      const tStats = this._getUnitCombatStats(target);
+      const resistPower = tStats.str + tStats.dex + tStats.agi;
+      const escapeChance = Math.max(0.05, Math.min(0.68, 0.24 * (resistPower / Math.max(10, myStr))));
+      if (Math.random() < escapeChance) {
+        this._releaseGrapple();
+        this.audio.play('dodge');
+        this.addFloatingText(target.x, target.y - 24, '💨 겨루기 탈출!', '#fb923c');
+        this._moveEntity(target, Math.cos(ang) * 20, Math.sin(ang) * 20);
+        this.onHudDirty?.();
+        return;
+      }
+    }
+
+    // Periodic crushing damage while grappled (guaranteed hit while held!)
+    gr.tickTimer -= dt;
+    if (gr.tickTimer <= 0) {
+      gr.tickTimer = 0.4;
+      let dmg = Math.max(1, gr.tickDamage * (1 - (target.physResist || 0)) - target.defense * 0.45);
+      const finalDmg = Math.max(1, Math.round(dmg));
+      target.hp -= finalDmg;
+      target.hitFlash = 0.12;
+      this.audio.play('hit');
+      this.camera.shake = Math.max(this.camera.shake, 2.2);
+      this.addFloatingText(target.x + (Math.random() - 0.5) * 12, target.y - target.radius - 6, `${finalDmg}`, '#fb923c');
+      for (let i = 0; i < 4; i++) this.spawnParticle(target.x, target.y, '#facc15', 3, 0.25);
+      if (target.hp <= 0) {
+        this._releaseGrapple();
+        this._onEnemyKilled(target);
+        this.onHudDirty?.();
+      }
+    }
+  }
+
+  _damageEnemy(e, rawDamage, dmgType, isBasic = false, bonusMagic = 0, knockback = 8, isMelee = false) {
     if (e.dead) return;
     if (e.stealthed && !e.revealed) e.revealed = true;
 
@@ -2438,9 +2615,37 @@ export class GameEngine {
       isCrit ? '#facc15' : dmgType === 'mag' ? '#c084fc' : '#ffffff'
     );
 
-    if (knockback > 0 && !e.isBoss && !e.attackWindup) {
-      const ang = Math.atan2(e.y - this.player.y, e.x - this.player.x);
-      this._moveEntity(e, Math.cos(ang) * knockback, Math.sin(ang) * knockback);
+    // Base knockback + 4th-tier Passive Knockback (applies to ALL basic melee & melee skills!)
+    // Formula: [Attacker STR - Target (STR + VIT)] -> extra pushback distance!
+    const p = this.player;
+    const ang = Math.atan2(e.y - p.y, e.x - p.x);
+    let totalKb = (!e.isBoss && !e.attackWindup) ? knockback : 0;
+
+    if (isMelee) {
+      const kbLv = (p.skillLevels && p.skillLevels.knockback_passive) || (p.learnedSkills.includes('knockback_passive') ? 1 : 0);
+      if (kbLv > 0) {
+        const myStr = this._getUnitCombatStats(p).str;
+        const tStats = this._getUnitCombatStats(e);
+        const strDiff = myStr - (tStats.str + tStats.vit);
+        if (strDiff > 0) {
+          const rawExtra = Math.min(140, strDiff * (3.2 + (kbLv - 1) * 0.8));
+          const extraKb = e.isBoss ? rawExtra * 0.35 : rawExtra;
+          totalKb += extraKb;
+          if (extraKb >= 22) {
+            this.addFloatingText(e.x, e.y - e.radius - 20, '💨 넉백!', '#38bdf8');
+            for (let k = 0; k < 6; k++) this.spawnParticle(e.x, e.y, '#cbd5e1', 3.5, 0.3);
+          }
+        }
+      }
+    }
+
+    if (totalKb > 0) {
+      let rem = totalKb;
+      while (rem > 0.5) {
+        const step = Math.min(10, rem);
+        if (!this._moveEntity(e, Math.cos(ang) * step, Math.sin(ang) * step)) break;
+        rem -= step;
+      }
     }
 
     for (let i = 0; i < (isCrit ? 8 : 4); i++) {
@@ -2635,7 +2840,19 @@ export class GameEngine {
         const parryDmg = Math.max(2, Math.round(this.derived.physAtk * (0.5 + (parryLv - 1) * 0.2)));
         for (const en of this.world.enemies) {
           if (!en.dead && Math.hypot(en.x - p.x, en.y - p.y) <= 2.2 * PIXELS_PER_METER + en.radius) {
-            this._damageEnemy(en, parryDmg, 'phys', false, 0, 14);
+            this._damageEnemy(en, parryDmg, 'phys', false, 0, 14, true);
+          }
+        }
+      } else if (p.buffs.deflectStance > 0) {
+        // 1단계 흘리기 태세 회피 성공: 주변 적에게 역습!
+        this.audio.play('hit');
+        this.addFloatingText(p.x, p.y - 22, riposteLv > 0 ? '🔰 흘리기 역습! ⚡응수!' : '🔰 흘리기 역습!', '#4ade80');
+        for (let i = 0; i < 8; i++) this.spawnParticle(p.x, p.y, '#4ade80', 3, 0.3);
+        const defLv = (p.skillLevels && p.skillLevels.deflect_stance) || 1;
+        const counterDmg = Math.max(2, Math.round(this.derived.physAtk * (0.45 + (defLv - 1) * 0.15)));
+        for (const en of this.world.enemies) {
+          if (!en.dead && Math.hypot(en.x - p.x, en.y - p.y) <= 2.0 * PIXELS_PER_METER + en.radius) {
+            this._damageEnemy(en, counterDmg, 'phys', false, 0, 10, true);
           }
         }
       } else {
@@ -2713,6 +2930,15 @@ export class GameEngine {
       if (e.thrustAnim) {
         e.thrustAnim.timer -= dt;
         if (e.thrustAnim.timer <= 0) e.thrustAnim = null;
+      }
+
+      // If held in player's Grapple, enemy is completely suppressed (cannot move or attack)!
+      if (e.grappleLocked) {
+        if (!p.grappleState || p.grappleState.targetUid !== e.uid) {
+          e.grappleLocked = false;
+        } else {
+          continue;
+        }
       }
 
       // Poison DoT

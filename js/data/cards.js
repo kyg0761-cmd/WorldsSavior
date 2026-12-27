@@ -5,6 +5,10 @@ export const BASE_SKILL_BONUS_CHANCE = 0.35;
 
 const SKILL_PRIMARY_STAT = {
   guard_block: 'vit',
+  melee_smash: 'str',
+  grapple_hold: 'str',
+  knockback_passive: 'str',
+  deflect_stance: 'dex',
   parry_passive: 'dex',
   riposte_passive: 'dex',
   guard_shout: 'vit',

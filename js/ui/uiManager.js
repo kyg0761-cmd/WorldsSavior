@@ -384,15 +384,19 @@ export class UIManager {
       if (sk) {
         btn.classList.remove('empty');
         const lockedByWeapon = Boolean(sk.weaponReq && sk.weaponReq !== curWeaponType);
-        const isChanneling = Boolean(p.channelBeam && p.channelBeam.slotIndex === i);
+        const isBeam = Boolean(p.channelBeam && p.channelBeam.slotIndex === i);
+        const isGrapple = Boolean(p.grappleState && p.grappleState.slotIndex === i);
+        const isChanneling = isBeam || isGrapple;
         btn.classList.toggle('weapon-locked', lockedByWeapon);
         btn.classList.toggle('channeling', isChanneling);
         btn.querySelector('.sk-icon').textContent = lockedByWeapon ? '🔒' : sk.icon;
         btn.querySelector('.sk-name').textContent = lockedByWeapon
           ? (sk.weaponReq === 'sword' ? '검 필요' : '활 필요')
-          : isChanneling
-            ? '발사중'
-            : sk.name.slice(0, 4);
+          : isGrapple
+            ? '제압중'
+            : isBeam
+              ? '발사중'
+              : sk.name.slice(0, 4);
         const cd = p.skillCooldowns[i];
         if (cd > 0 && !isChanneling) {
           const pct = Math.min(100, (cd / sk.cooldown) * 100);
