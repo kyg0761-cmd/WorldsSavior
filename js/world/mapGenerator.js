@@ -448,8 +448,8 @@ export function generateWorldMap(stage, seed = Math.floor(Math.random() * 1e9)) 
         const typePool = gc.tier === 1
           ? ['goblin_scout']
           : gc.tier === 2
-            ? ['goblin_scout', 'goblin_archer']
-            : ['goblin_scout', 'goblin_archer', 'goblin_assassin'];
+            ? ['goblin_scout', 'goblin_scout', 'goblin_archer']
+            : ['goblin_scout', 'goblin_scout', 'goblin_scout', 'goblin_archer', 'goblin_assassin'];
         const tId = typePool[Math.floor(rng() * typePool.length)];
         const uid = `e_${enemyUid++}`;
         const en = createEnemyInstance(tId, gx + Math.cos(a) * 58, gy + Math.sin(a) * 58, gc.tier, uid, { campId: gc.id });
@@ -491,11 +491,13 @@ export function generateWorldMap(stage, seed = Math.floor(Math.random() * 1e9)) 
       }
     }
 
-    // Zone-scaled high goblin density: Meadow (52) -> Forest (78) -> Frontier (95) -> Colony (20 + Boss)
+    // Zone-scaled goblin swarms:
+    // ★ Meadow (48 regular goblins) -> ★★ Forest (92 total: ~69 regular + ~23 archers, NO assassins!)
+    // -> ★★★ Frontier (140 total: ~93 regular + ~23 archers + ~24 assassins!)
     const wildPlans = [
-      { z: 2, count: 52, tier: 1, minSep: 92 },
-      { z: 3, count: 78, tier: 2, minSep: 78 },
-      { z: 4, count: 95, tier: 3, minSep: 66 }
+      { z: 2, count: 48, tier: 1, minSep: 92 },
+      { z: 3, count: 92, tier: 2, minSep: 68 },
+      { z: 4, count: 140, tier: 3, minSep: 52 }
     ];
     for (const wp of wildPlans) {
       const zDef = stage.zones[wp.z];

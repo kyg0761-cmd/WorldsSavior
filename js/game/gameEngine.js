@@ -1037,12 +1037,12 @@ export class GameEngine {
           return en && !en.dead && !en.raidMode && !en.expandSiteId;
         });
 
-        if (liveEnemyCount < 310) {
+        if (liveEnemyCount < 360) {
           const pool = camp.tier === 1
             ? ['goblin_scout']
             : camp.tier === 2
-              ? ['goblin_scout', 'goblin_archer']
-              : ['goblin_scout', 'goblin_archer', 'goblin_assassin'];
+              ? ['goblin_scout', 'goblin_scout', 'goblin_archer']
+              : ['goblin_scout', 'goblin_scout', 'goblin_scout', 'goblin_archer', 'goblin_assassin'];
           const tId = pool[Math.floor(Math.random() * pool.length)];
           const ang = Math.random() * Math.PI * 2;
           const uid = `e_${w.nextEnemyUid++}`;

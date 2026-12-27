@@ -329,8 +329,8 @@ export const STAGES = [
       { id: 'camp', name: '인간 왕국 성채', danger: '안전 · 왕국', dangerClass: 'safe', tier: 0 },
       { id: 'village', name: '왕국 변경 마을', danger: '아군 거점', dangerClass: 'safe', tier: 1, enemies: ['goblin_scout'] },
       { id: 'meadow', name: '초록 왕국 들판', danger: '위험도 ★', dangerClass: 'low', tier: 1, enemies: ['goblin_scout'] },
-      { id: 'forest', name: '울창한 변경 숲', danger: '위험도 ★★', dangerClass: 'mid', tier: 2, enemies: ['goblin_scout', 'goblin_archer', 'goblin_assassin'] },
-      { id: 'goblin_camp', name: '고블린 전초 지대', danger: '위험도 ★★★', dangerClass: 'high', tier: 3, enemies: ['goblin_scout', 'goblin_archer', 'goblin_assassin'] },
+      { id: 'forest', name: '울창한 변경 숲', danger: '위험도 ★★', dangerClass: 'mid', tier: 2, enemies: ['goblin_scout', 'goblin_scout', 'goblin_scout', 'goblin_archer'] },
+      { id: 'goblin_camp', name: '고블린 전초 지대', danger: '위험도 ★★★', dangerClass: 'high', tier: 3, enemies: ['goblin_scout', 'goblin_scout', 'goblin_scout', 'goblin_scout', 'goblin_archer', 'goblin_assassin'] },
       { id: 'boss_arena', name: '거대한 고블린 군락', danger: '최종 결전', dangerClass: 'boss', tier: 4, enemies: ['goblin_king'] }
     ]
   },
