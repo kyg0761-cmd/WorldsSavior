@@ -396,7 +396,7 @@ export class UIManager {
       const autoDot = btn.querySelector('.sk-auto-dot');
       if (sk) {
         btn.classList.remove('empty');
-        const lockedByWeapon = Boolean(sk.weaponReq && sk.weaponReq !== curWeaponType);
+        const lockedByWeapon = Boolean(sk.weaponReq && !eng._matchesWeaponReq(sk.weaponReq));
         const isBeam = Boolean(p.channelBeam && p.channelBeam.slotIndex === i);
         const isGrapple = Boolean(p.grappleState && p.grappleState.slotIndex === i);
         const isChanneling = isBeam || isGrapple;
@@ -509,6 +509,8 @@ export class UIManager {
             <div class="derived-grid">
               <div><span>물리 공격력</span><strong>${d.physAtk}</strong></div>
               <div><span>마법 공격력</span><strong>${d.magAtk}</strong></div>
+              <div><span>무기 발휘율</span><strong>${Math.round((d.weaponMasteryRatio || 0) * 100)}% (${STAT_META[d.weaponReqStat || 'str'].short} ${d.totalStats[d.weaponReqStat || 'str']}/${d.weaponReqVal || 10})</strong></div>
+              <div><span>방어 관통력</span><strong>${d.armorPen || 0}${d.magPen ? ` / 마관 ${d.magPen}` : ''}</strong></div>
               <div><span>공격 속도</span><strong>${d.atkSpeed}x</strong></div>
               <div><span>명중력</span><strong>${d.accuracy}</strong></div>
               <div><span>이동 속도</span><strong>${d.moveSpeed}</strong></div>
@@ -537,16 +539,31 @@ export class UIManager {
       const renderItemStats = (it) => {
         const parts = [];
         const mult = 1 + (it.enhance || 0) * 0.14;
-        if (it.physAtk) parts.push(`물공+${Math.round(it.physAtk * mult)}`);
-        if (it.magAtk) parts.push(`마공+${Math.round(it.magAtk * mult)}`);
+        const reqKey = it.reqStat || (it.weaponType === 'staff' ? 'mag' : it.weaponType === 'bow' ? 'dex' : 'str');
+        const reqVal = it.reqVal || null;
+        const ratio = reqVal ? Math.min(1, (d.totalStats[reqKey] || 0) / reqVal) : 1;
+        if (it.physAtk) {
+          const maxV = Math.round(it.physAtk * mult);
+          const curV = Math.round(maxV * ratio);
+          parts.push(reqVal ? `물공 ${curV}/${maxV}` : `물공+${maxV}`);
+        }
+        if (it.magAtk) {
+          const maxV = Math.round(it.magAtk * mult);
+          const curV = Math.round(maxV * ratio);
+          parts.push(reqVal ? `마공 ${curV}/${maxV}` : `마공+${maxV}`);
+        }
+        if (reqVal) {
+          parts.push(`요구 ${STAT_META[reqKey].short} ${reqVal} (${Math.round(ratio * 100)}%)`);
+        }
         if (typeof it.reach === 'number') parts.push(`사거리 ${it.reach.toFixed(1)}m`);
-        if (it.defense) parts.push(`방어+${Math.round(it.defense * mult)}`);
-        if (it.evasion) parts.push(`회피+${Math.round(it.evasion * mult)}`);
-        if (it.hp) parts.push(`HP+${Math.round(it.hp * mult)}`);
-        if (it.mp) parts.push(`MP+${Math.round(it.mp * mult)}`);
+        if (it.defense) parts.push(`방어 ${Math.round(it.defense * mult * ratio)}/${Math.round(it.defense * mult)}`);
+        if (it.evasion) parts.push(`회피 ${Math.round(it.evasion * mult * ratio)}/${Math.round(it.evasion * mult)}`);
+        if (it.hp) parts.push(`HP+${Math.round(it.hp * mult * ratio)}`);
+        if (it.mp) parts.push(`MP+${Math.round(it.mp * mult * ratio)}`);
+        if (it.mpRegenBonus) parts.push(`MP회복+${(it.mpRegenBonus * mult * ratio).toFixed(2)}/초`);
         if (it.bonuses) {
           for (const [k, v] of Object.entries(it.bonuses)) {
-            parts.push(`${STAT_META[k].short}+${v}`);
+            parts.push(`${STAT_META[k].short}+${Math.round(v * ratio)}`);
           }
         }
         return parts.join(' · ') || '기본 옵션';
@@ -722,7 +739,7 @@ export class UIManager {
                 const sk = SKILLS[sid];
                 const skLv = (p.skillLevels && p.skillLevels[sid]) || 1;
                 const equippedIdx = p.equippedSkills.indexOf(sid);
-                const wpnBadge = sk.weaponReq ? `<span class="wpn-req-badge ${d.weaponType === sk.weaponReq ? 'ok' : 'warn'}">${WEAPON_REQ_LABELS[sk.weaponReq]}</span>` : '';
+                const wpnBadge = sk.weaponReq ? `<span class="wpn-req-badge ${eng._matchesWeaponReq(sk.weaponReq) ? 'ok' : 'warn'}">${WEAPON_REQ_LABELS[sk.weaponReq]}</span>` : '';
                 const mpDesc = sk.mpCost > 0
                   ? (sk.mpPerSec ? `MP ${sk.mpCost}(+${sk.mpPerSec}/초)` : `MP ${sk.mpCost}`)
                   : 'MP 없음';
@@ -1347,16 +1364,26 @@ export class UIManager {
       });
     } else if (this.activeCampTab === 'smith') {
       const swords = BLACKSMITH_WEAPONS.filter((w) => w.weaponType === 'sword');
+      const greatswords = BLACKSMITH_WEAPONS.filter((w) => w.weaponType === 'greatsword');
       const bows = BLACKSMITH_WEAPONS.filter((w) => w.weaponType === 'bow');
+      const staves = BLACKSMITH_WEAPONS.filter((w) => w.weaponType === 'staff');
+      const dStats = eng.derived ? eng.derived.totalStats : p.stats;
 
       const formatWeaponLine = (w) => {
-        const parts = [`물공 +${w.physAtk}`];
+        const parts = [];
+        const rk = w.reqStat || 'str';
+        const rv = w.reqVal || 10;
+        const curS = dStats[rk] || 0;
+        const ratio = Math.min(1, curS / rv);
+        const pct = Math.round(ratio * 100);
+        if (w.physAtk) parts.push(`최대 물공 ${w.physAtk} (현재 ${Math.round(w.physAtk * ratio)})`);
+        if (w.magAtk) parts.push(`최대 마공 ${w.magAtk} (현재 ${Math.round(w.magAtk * ratio)})`);
+        parts.push(`요구 ${STAT_META[rk].short} ${rv} (${pct}%)`);
         if (w.defense) parts.push(`방어 +${w.defense}`);
         if (w.evasion) parts.push(`회피 +${w.evasion}`);
+        if (w.mp) parts.push(`MP +${w.mp}`);
+        if (w.mpRegenBonus) parts.push(`MP회복 +${w.mpRegenBonus}/초`);
         if (typeof w.reach === 'number') parts.push(`사거리 ${w.reach.toFixed(1)}m`);
-        if (w.bonuses) {
-          for (const [k, v] of Object.entries(w.bonuses)) parts.push(`${STAT_META[k].short} +${v}`);
-        }
         return parts.join(' · ');
       };
 
@@ -1387,9 +1414,11 @@ export class UIManager {
 
       body.innerHTML = `
         <div class="smith-layout">
-          <p class="muted-text">왕국 대장장이에게서 <strong>검·활 4단계(나무 → 철 → 은 → 금)</strong> 무기를 구매하고 장착 중인 장비를 강화할 수 있습니다.</p>
-          ${renderWeaponGroup('⚔️ 검 (근접 베기)', swords)}
-          ${renderWeaponGroup('🏹 활 (원거리 화살)', bows)}
+          <p class="muted-text">모든 무기는 <strong>요구 스텟</strong>에 비례해 최대 공격력·옵션이 발휘되며, 요구 스텟 초과분은 <strong>방어력 관통력</strong>으로 전환됩니다.</p>
+          ${renderWeaponGroup('⚔️ 한손 검 (밸런스 · 방어/회피 · 요구: 힘)', swords)}
+          ${renderWeaponGroup('🗡️ 양손검 (고화력 · 사거리 2.1m · 요구: 힘)', greatswords)}
+          ${renderWeaponGroup('🏹 활 (원거리 8.5m · 요구: 손놀림)', bows)}
+          ${renderWeaponGroup('🪄 지팡이 (마법 특화 · MP/회복 · 요구: 마력)', staves)}
           <div class="smith-group">
             <h4 class="smith-group-title">🔨 장착 중인 장비 강화 (+14%/강화)</h4>
             <div class="shop-list">

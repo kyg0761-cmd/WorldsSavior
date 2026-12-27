@@ -9,11 +9,16 @@ export const EQUIP_SLOTS = [
 let itemUidCounter = 1;
 
 /**
- * Blacksmith Weapon Catalog (Currently Sword & Bow only, 4 tiers each)
- * 검: 나무 검 - 철 검 - 은 검 - 금 검
- * 활: 나무 활 - 철 활 - 은 활 - 금 활
+ * Blacksmith Weapon Catalog (4 Categories × 4 Tiers: 나무 - 철 - 은 - 금)
+ * Every weapon defines:
+ * - physAtk / magAtk: MAXIMUM attack power at 100% stat mastery
+ * - reqStat / reqVal: Required stat to unlock 100% of weapon attack & bonus stats
+ *   (Below reqVal -> linear ratio; Above reqVal -> attack capped, excess grants Defense Penetration!)
  */
 export const BLACKSMITH_WEAPONS = [
+  // =========================================================================
+  // 1. 한손 검 (밸런스형 · 방어/회피 보유 · 요구: 힘)
+  // =========================================================================
   {
     id: 'wood_sword',
     type: 'equipment',
@@ -26,14 +31,16 @@ export const BLACKSMITH_WEAPONS = [
     rarityColor: '#cbd5e1',
     tier: 1,
     enhance: 0,
-    physAtk: 5,
+    physAtk: 20,
     magAtk: 0,
-    defense: 2,
-    evasion: 3,
+    defense: 3,
+    evasion: 4,
     reach: 1.5,
+    reqStat: 'str',
+    reqVal: 10,
     bonuses: {},
-    price: 30,
-    value: 30
+    price: 35,
+    value: 35
   },
   {
     id: 'iron_sword',
@@ -47,14 +54,16 @@ export const BLACKSMITH_WEAPONS = [
     rarityColor: '#4ade80',
     tier: 2,
     enhance: 0,
-    physAtk: 12,
+    physAtk: 36,
     magAtk: 0,
-    defense: 5,
-    evasion: 6,
+    defense: 6,
+    evasion: 8,
     reach: 1.5,
-    bonuses: { str: 1 },
-    price: 120,
-    value: 120
+    reqStat: 'str',
+    reqVal: 18,
+    bonuses: {},
+    price: 140,
+    value: 140
   },
   {
     id: 'silver_sword',
@@ -68,14 +77,16 @@ export const BLACKSMITH_WEAPONS = [
     rarityColor: '#38bdf8',
     tier: 3,
     enhance: 0,
-    physAtk: 22,
+    physAtk: 58,
     magAtk: 0,
-    defense: 9,
-    evasion: 10,
+    defense: 11,
+    evasion: 13,
     reach: 1.5,
-    bonuses: { str: 2, dex: 1 },
-    price: 320,
-    value: 320
+    reqStat: 'str',
+    reqVal: 28,
+    bonuses: {},
+    price: 680,
+    value: 680
   },
   {
     id: 'gold_sword',
@@ -89,15 +100,117 @@ export const BLACKSMITH_WEAPONS = [
     rarityColor: '#fbbf24',
     tier: 4,
     enhance: 0,
-    physAtk: 36,
+    physAtk: 88,
     magAtk: 0,
-    defense: 14,
-    evasion: 15,
+    defense: 16,
+    evasion: 18,
     reach: 1.5,
-    bonuses: { str: 4, dex: 2 },
-    price: 720,
-    value: 720
+    reqStat: 'str',
+    reqVal: 42,
+    bonuses: {},
+    price: 1850,
+    value: 1850
   },
+
+  // =========================================================================
+  // 2. 양손검 (고화력 · 긴 사거리 2.1m · 높은 요구 힘)
+  // =========================================================================
+  {
+    id: 'wood_greatsword',
+    type: 'equipment',
+    slot: 'weapon',
+    weaponType: 'greatsword',
+    name: '나무 양손검',
+    icon: '🪓',
+    rarity: 'common',
+    rarityName: '1단계',
+    rarityColor: '#cbd5e1',
+    tier: 1,
+    enhance: 0,
+    physAtk: 40,
+    magAtk: 0,
+    defense: 2,
+    evasion: 0,
+    reach: 2.1,
+    reqStat: 'str',
+    reqVal: 30,
+    bonuses: {},
+    price: 55,
+    value: 55
+  },
+  {
+    id: 'iron_greatsword',
+    type: 'equipment',
+    slot: 'weapon',
+    weaponType: 'greatsword',
+    name: '철 양손검',
+    icon: '⚔️',
+    rarity: 'uncommon',
+    rarityName: '2단계',
+    rarityColor: '#4ade80',
+    tier: 2,
+    enhance: 0,
+    physAtk: 68,
+    magAtk: 0,
+    defense: 4,
+    evasion: 0,
+    reach: 2.1,
+    reqStat: 'str',
+    reqVal: 44,
+    bonuses: {},
+    price: 180,
+    value: 180
+  },
+  {
+    id: 'silver_greatsword',
+    type: 'equipment',
+    slot: 'weapon',
+    weaponType: 'greatsword',
+    name: '은 양손검',
+    icon: '🗡️',
+    rarity: 'rare',
+    rarityName: '3단계',
+    rarityColor: '#38bdf8',
+    tier: 3,
+    enhance: 0,
+    physAtk: 105,
+    magAtk: 0,
+    defense: 7,
+    evasion: 0,
+    reach: 2.1,
+    reqStat: 'str',
+    reqVal: 62,
+    bonuses: {},
+    price: 780,
+    value: 780
+  },
+  {
+    id: 'gold_greatsword',
+    type: 'equipment',
+    slot: 'weapon',
+    weaponType: 'greatsword',
+    name: '금 양손검',
+    icon: '👑',
+    rarity: 'legendary',
+    rarityName: '4단계',
+    rarityColor: '#fbbf24',
+    tier: 4,
+    enhance: 0,
+    physAtk: 155,
+    magAtk: 0,
+    defense: 11,
+    evasion: 0,
+    reach: 2.1,
+    reqStat: 'str',
+    reqVal: 84,
+    bonuses: {},
+    price: 2150,
+    value: 2150
+  },
+
+  // =========================================================================
+  // 3. 활 (원거리 특화 8.5m · 요구: 손놀림)
+  // =========================================================================
   {
     id: 'wood_bow',
     type: 'equipment',
@@ -110,9 +223,11 @@ export const BLACKSMITH_WEAPONS = [
     rarityColor: '#cbd5e1',
     tier: 1,
     enhance: 0,
-    physAtk: 4,
+    physAtk: 18,
     magAtk: 0,
     reach: 8.5,
+    reqStat: 'dex',
+    reqVal: 10,
     bonuses: {},
     price: 40,
     value: 40
@@ -129,12 +244,14 @@ export const BLACKSMITH_WEAPONS = [
     rarityColor: '#4ade80',
     tier: 2,
     enhance: 0,
-    physAtk: 10,
+    physAtk: 32,
     magAtk: 0,
     reach: 8.5,
+    reqStat: 'dex',
+    reqVal: 18,
     bonuses: {},
-    price: 140,
-    value: 140
+    price: 150,
+    value: 150
   },
   {
     id: 'silver_bow',
@@ -148,12 +265,14 @@ export const BLACKSMITH_WEAPONS = [
     rarityColor: '#38bdf8',
     tier: 3,
     enhance: 0,
-    physAtk: 19,
+    physAtk: 52,
     magAtk: 0,
     reach: 8.5,
+    reqStat: 'dex',
+    reqVal: 28,
     bonuses: {},
-    price: 350,
-    value: 350
+    price: 700,
+    value: 700
   },
   {
     id: 'gold_bow',
@@ -167,17 +286,119 @@ export const BLACKSMITH_WEAPONS = [
     rarityColor: '#fbbf24',
     tier: 4,
     enhance: 0,
-    physAtk: 32,
+    physAtk: 78,
     magAtk: 0,
     reach: 8.5,
+    reqStat: 'dex',
+    reqVal: 42,
     bonuses: {},
-    price: 760,
-    value: 760
+    price: 1900,
+    value: 1900
+  },
+
+  // =========================================================================
+  // 4. 지팡이 (마법 특화 · 최대 MP & MP 회복 · 원거리 마법탄 6.5m · 요구: 마력)
+  // =========================================================================
+  {
+    id: 'wood_staff',
+    type: 'equipment',
+    slot: 'weapon',
+    weaponType: 'staff',
+    name: '나무 지팡이',
+    icon: '🪄',
+    rarity: 'common',
+    rarityName: '1단계',
+    rarityColor: '#cbd5e1',
+    tier: 1,
+    enhance: 0,
+    physAtk: 0,
+    magAtk: 24,
+    mp: 15,
+    mpRegenBonus: 0.25,
+    reach: 6.5,
+    reqStat: 'mag',
+    reqVal: 10,
+    bonuses: {},
+    price: 40,
+    value: 40
+  },
+  {
+    id: 'iron_staff',
+    type: 'equipment',
+    slot: 'weapon',
+    weaponType: 'staff',
+    name: '철 지팡이',
+    icon: '🪄',
+    rarity: 'uncommon',
+    rarityName: '2단계',
+    rarityColor: '#4ade80',
+    tier: 2,
+    enhance: 0,
+    physAtk: 0,
+    magAtk: 42,
+    mp: 30,
+    mpRegenBonus: 0.5,
+    reach: 6.5,
+    reqStat: 'mag',
+    reqVal: 18,
+    bonuses: {},
+    price: 150,
+    value: 150
+  },
+  {
+    id: 'silver_staff',
+    type: 'equipment',
+    slot: 'weapon',
+    weaponType: 'staff',
+    name: '은 지팡이',
+    icon: '🔮',
+    rarity: 'rare',
+    rarityName: '3단계',
+    rarityColor: '#38bdf8',
+    tier: 3,
+    enhance: 0,
+    physAtk: 0,
+    magAtk: 68,
+    mp: 55,
+    mpRegenBonus: 0.85,
+    reach: 6.5,
+    reqStat: 'mag',
+    reqVal: 28,
+    bonuses: {},
+    price: 720,
+    value: 720
+  },
+  {
+    id: 'gold_staff',
+    type: 'equipment',
+    slot: 'weapon',
+    weaponType: 'staff',
+    name: '금 지팡이',
+    icon: '✨',
+    rarity: 'legendary',
+    rarityName: '4단계',
+    rarityColor: '#fbbf24',
+    tier: 4,
+    enhance: 0,
+    physAtk: 0,
+    magAtk: 102,
+    mp: 90,
+    mpRegenBonus: 1.35,
+    reach: 6.5,
+    reqStat: 'mag',
+    reqVal: 42,
+    bonuses: {},
+    price: 1950,
+    value: 1950
   }
 ];
 
+export function getWeaponTemplateById(id) {
+  return BLACKSMITH_WEAPONS.find((w) => w.id === id) || null;
+}
+
 export function createBlacksmithItem(templateId) {
-  const tpl = BLACKSMITH_WEAPONS.find((w) => w.id === templateId) || BLACKSMITH_WEAPONS[0];
+  const tpl = getWeaponTemplateById(templateId) || BLACKSMITH_WEAPONS[0];
   return {
     ...tpl,
     uid: `bs_${tpl.id}_${Date.now().toString(36)}_${itemUidCounter++}`,

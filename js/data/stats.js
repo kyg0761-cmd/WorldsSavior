@@ -1,3 +1,5 @@
+import { getWeaponTemplateById } from './items.js';
+
 export const PIXELS_PER_METER = 32; // 1m = 1 tile (32px)
 export const STAT_KEYS = ['str', 'dex', 'agi', 'mag', 'vit', 'per'];
 
@@ -88,29 +90,28 @@ export function computeHitChance(attackerAcc, defenderEva) {
 export function computeDerivedStats(player, perkBonus) {
   const total = { ...player.stats };
 
-  // Add equipment stat bonuses
-  let eqPhys = 0;
-  let eqMag = 0;
+  // 1. Add non-weapon equipment bonuses & per-10-level Soul Power perks FIRST
+  //    so weapon mastery ratio is computed cleanly against the player's true stat!
+  let eqNonWpnPhys = 0;
+  let eqNonWpnMag = 0;
   let eqDef = 0;
   let eqEva = 0;
   let eqHp = 0;
   let eqMp = 0;
-  let weaponType = 'sword';
-  let weaponReach = 1.5; // meters
+  let eqMpRegen = 0;
 
   const slots = player.equipment || {};
   for (const slotKey of Object.keys(slots)) {
+    if (slotKey === 'weapon') continue;
     const item = slots[slotKey];
     if (!item) continue;
     const enhanceMult = 1 + (item.enhance || 0) * 0.14;
-    if (item.physAtk) eqPhys += Math.round(item.physAtk * enhanceMult);
-    if (item.magAtk) eqMag += Math.round(item.magAtk * enhanceMult);
-    if (item.defense) eqDef += Math.round(item.defense * enhanceMult);
-    if (item.evasion) eqEva += Math.round(item.evasion * enhanceMult);
-    if (item.hp) eqHp += Math.round(item.hp * enhanceMult);
-    if (item.mp) eqMp += Math.round(item.mp * enhanceMult);
-    if (item.weaponType) weaponType = item.weaponType;
-    if (typeof item.reach === 'number') weaponReach = item.reach;
+    if (item.physAtk) eqNonWpnPhys += item.physAtk * enhanceMult;
+    if (item.magAtk) eqNonWpnMag += item.magAtk * enhanceMult;
+    if (item.defense) eqDef += item.defense * enhanceMult;
+    if (item.evasion) eqEva += item.evasion * enhanceMult;
+    if (item.hp) eqHp += item.hp * enhanceMult;
+    if (item.mp) eqMp += item.mp * enhanceMult;
     if (item.bonuses) {
       for (const k of STAT_KEYS) {
         if (item.bonuses[k]) total[k] += item.bonuses[k];
@@ -133,6 +134,53 @@ export function computeDerivedStats(player, perkBonus) {
   const bonusPer = buffs.hawkEye > 0 ? 6 : 0;
   total.per += bonusPer;
 
+  // 2. Equipped Weapon Mastery Scaling (All weapons: Sword, Greatsword, Bow, Staff!)
+  //    - Below reqVal: Attack & ALL other stats on the weapon scale linearly by (curStat / reqVal)
+  //    - At/Above reqVal: Weapon hits 100% max power (capped!), excess stat grants Defense Penetration!
+  let weaponType = 'sword';
+  let weaponReach = 1.5; // meters
+  let weaponReqStat = 'str';
+  let weaponReqVal = 10;
+  let weaponMasteryRatio = 1.0;
+  let armorPen = 0;
+  let magPen = 0;
+  let wpnPhysAtk = 0;
+  let wpnMagAtk = 0;
+
+  const rawWeapon = slots.weapon;
+  if (rawWeapon) {
+    const tpl = getWeaponTemplateById(rawWeapon.id);
+    const wpn = (rawWeapon.reqStat && rawWeapon.reqVal) ? rawWeapon : (tpl ? { ...tpl, enhance: rawWeapon.enhance || 0 } : rawWeapon);
+    const enhanceMult = 1 + (wpn.enhance || 0) * 0.14;
+    weaponType = wpn.weaponType || 'sword';
+    weaponReach = typeof wpn.reach === 'number' ? wpn.reach : 1.5;
+    weaponReqStat = wpn.reqStat || (weaponType === 'staff' ? 'mag' : weaponType === 'bow' ? 'dex' : 'str');
+    weaponReqVal = Math.max(1, wpn.reqVal || 10);
+
+    const curReqStat = total[weaponReqStat] || 0;
+    weaponMasteryRatio = Math.max(0, Math.min(1, curReqStat / weaponReqVal));
+    const overflow = Math.max(0, curReqStat - weaponReqVal);
+
+    if (wpn.physAtk) wpnPhysAtk = wpn.physAtk * enhanceMult * weaponMasteryRatio;
+    if (wpn.magAtk) wpnMagAtk = wpn.magAtk * enhanceMult * weaponMasteryRatio;
+    if (wpn.defense) eqDef += wpn.defense * enhanceMult * weaponMasteryRatio;
+    if (wpn.evasion) eqEva += wpn.evasion * enhanceMult * weaponMasteryRatio;
+    if (wpn.hp) eqHp += wpn.hp * enhanceMult * weaponMasteryRatio;
+    if (wpn.mp) eqMp += wpn.mp * enhanceMult * weaponMasteryRatio;
+    if (wpn.mpRegenBonus) eqMpRegen += wpn.mpRegenBonus * enhanceMult * weaponMasteryRatio;
+    if (wpn.bonuses) {
+      for (const k of STAT_KEYS) {
+        if (wpn.bonuses[k]) total[k] += Math.round(wpn.bonuses[k] * weaponMasteryRatio);
+      }
+    }
+
+    if (weaponType === 'staff') {
+      magPen = Number((overflow * 0.8).toFixed(1));
+    } else {
+      armorPen = Number((overflow * 0.8).toFixed(1));
+    }
+  }
+
   // Passive skill level helper
   const getPassiveLv = (id) => {
     if (player.skillLevels && player.skillLevels[id] > 0) return player.skillLevels[id];
@@ -147,12 +195,19 @@ export function computeDerivedStats(player, perkBonus) {
   const fleetLv = getPassiveLv('fleet_foot');
   const manaResLv = getPassiveLv('mana_resonance');
 
-  // Derived formulas
-  let physAtk = total.str * 1.0 + eqPhys;
-  let magAtk = total.mag * 1.2 + eqMag;
+  const isSwordLike = weaponType === 'sword' || weaponType === 'greatsword';
 
-  // Keen Edge (2단계 검술 패시브)
-  if (keenLv > 0 && weaponType === 'sword') {
+  // Derived Attack Power (Strictly capped by weapon's Max Attack at reqVal!)
+  let physAtk = weaponType === 'staff'
+    ? Math.max(1, total.str * 0.5 + eqNonWpnPhys)
+    : (rawWeapon ? wpnPhysAtk + eqNonWpnPhys : total.str * 1.0 + eqNonWpnPhys);
+
+  let magAtk = weaponType === 'staff'
+    ? (wpnMagAtk + eqNonWpnMag)
+    : (total.mag * 0.8 + eqNonWpnMag);
+
+  // Keen Edge (2단계 검술 패시브 — 한손검 & 양손검 모두 적용)
+  if (keenLv > 0 && isSwordLike) {
     physAtk *= 1 + (0.15 + (keenLv - 1) * 0.08);
   }
   // Riposte (3단계 응수 패시브 버프)
@@ -171,7 +226,7 @@ export function computeDerivedStats(player, perkBonus) {
   magAtk *= 1 + (perkBonus.magAtkPct || 0);
 
   let atkSpeed = 0.85 + total.dex * 0.03 + (perkBonus.atkSpeedPct || 0);
-  if (auraLv > 0 && weaponType === 'sword') {
+  if (auraLv > 0 && isSwordLike) {
     atkSpeed *= 1 + (0.12 + (auraLv - 1) * 0.06);
   }
   if (buffs.shadowHaste > 0 && perkBonus.dodgeHastePct > 0) {
@@ -179,8 +234,8 @@ export function computeDerivedStats(player, perkBonus) {
   }
   atkSpeed = Math.min(2.8, atkSpeed);
 
-  // Passive weapon reach bonuses (Aura Blade for Sword, Eagle Focus for Bow)
-  if (auraLv > 0 && weaponType === 'sword') {
+  // Passive weapon reach bonuses (Aura Blade for Sword/Greatsword, Eagle Focus for Bow)
+  if (auraLv > 0 && isSwordLike) {
     weaponReach = Number((weaponReach + 0.5 + (auraLv - 1) * 0.25).toFixed(2));
   }
   if (eagleLv > 0 && weaponType === 'bow') {
@@ -208,11 +263,11 @@ export function computeDerivedStats(player, perkBonus) {
   const deflectEvade = buffs.deflectStance > 0 ? 12 + total.dex * 1.0 : 0;
   const evasion = 5 + total.agi * 1.2 + total.per * 0.6 + eqEva + parryBonus + fleetEvade + smokeEvade + deflectEvade + (perkBonus.evasionFlat || 0);
 
-  let maxHp = 50 + total.vit * 10 + (player.level - 1) * 5 + eqHp;
+  let maxHp = 50 + total.vit * 10 + (player.level - 1) * 5 + Math.round(eqHp);
   maxHp += total.mag * (perkBonus.magToHpRatio || 0);
   maxHp = Math.round(maxHp * (1 + (perkBonus.maxHpPct || 0)));
 
-  let maxMp = 42 + total.mag * 5.5 + (player.level - 1) * 2 + eqMp;
+  let maxMp = 42 + total.mag * 5.5 + (player.level - 1) * 2 + Math.round(eqMp);
   maxMp = Math.round(maxMp * (1 + (perkBonus.maxMpPct || 0)));
 
   let defense = total.vit * 0.48 + eqDef + (perkBonus.defenseFlat || 0);
@@ -222,15 +277,15 @@ export function computeDerivedStats(player, perkBonus) {
   const stealthDetectRadius = (2.3 + total.per * 0.34) * (1 + (perkBonus.stealthDetectPct || 0));
 
   let critChance = 5 + total.dex * 0.35 + total.per * 0.25 + (perkBonus.critChanceFlat || 0);
-  if (keenLv > 0 && weaponType === 'sword') critChance += 6 + (keenLv - 1) * 3;
+  if (keenLv > 0 && isSwordLike) critChance += 6 + (keenLv - 1) * 3;
   if (eagleLv > 0 && weaponType === 'bow') critChance += total.per * (0.45 + (eagleLv - 1) * 0.2);
   if (buffs.hawkEye > 0) critChance += 15;
   if (riposteLv > 0 && buffs.riposte > 0) critChance = 100;
   critChance = Math.min(100, critChance);
 
   const critMult = 1.55 + (perkBonus.critMultBonus || 0);
-  // Slow outdoor natural MP regen so mana management & village rest matter!
-  let mpRegen = (0.55 + total.mag * 0.05) * (1 + (perkBonus.mpRegenPct || 0));
+  // Slow outdoor natural MP regen + scaled Staff MP regen bonus!
+  let mpRegen = (0.55 + total.mag * 0.05 + eqMpRegen) * (1 + (perkBonus.mpRegenPct || 0));
   if (manaResLv > 0) mpRegen *= 1 + (0.30 + (manaResLv - 1) * 0.15);
   const hpRegen = 0.45 + total.vit * 0.05;
   const safeHealPctPerSec = Math.min(0.5, 0.035 + total.vit * 0.008);
@@ -241,8 +296,13 @@ export function computeDerivedStats(player, perkBonus) {
     totalStats: total,
     weaponType,
     weaponReach,
-    physAtk: Math.round(physAtk),
-    magAtk: Math.round(magAtk),
+    weaponReqStat,
+    weaponReqVal,
+    weaponMasteryRatio: Number(weaponMasteryRatio.toFixed(3)),
+    armorPen,
+    magPen,
+    physAtk: Math.max(1, Math.round(physAtk)),
+    magAtk: Math.max(1, Math.round(magAtk)),
     atkSpeed: Number(atkSpeed.toFixed(2)),
     accuracy: Number(accuracy.toFixed(1)),
     moveSpeed: Math.round(moveSpeed),

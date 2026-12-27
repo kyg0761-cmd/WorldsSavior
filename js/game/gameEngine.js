@@ -1745,8 +1745,7 @@ export class GameEngine {
     if (p.attackCd > 0) return;
 
     const wType = this.derived.weaponType || 'sword';
-    const baseCd = wType === 'bow' ? 1.15 : 1.0;
-    p.attackCd = baseCd / this.derived.atkSpeed;
+    p.attackCd = this._getBasicAttackCooldown();
 
     const angle = this._getAimAngle(overrideDir);
     p.facingAngle = angle;
@@ -1790,17 +1789,18 @@ export class GameEngine {
         bonusMagic: Math.round(this.derived.totalStats.mag * (this.perkBonus.bonusMagicOnHitRatio || 0))
       });
     } else {
-      // Narrow, single-target melee strike using weapon's exact meter reach (Sword = 1.5m = 48px)
+      // Narrow, single-target melee strike using weapon's exact meter reach (Sword = 1.5m, Greatsword = 2.1m)
       this.audio.play('swing');
       const range = reachPx;
-      const arc = Math.PI * 0.36;
+      const isHeavy = wType === 'greatsword';
+      const arc = isHeavy ? Math.PI * 0.48 : Math.PI * 0.36;
       const dmg = Math.round(this.derived.physAtk * spellbladeMult);
-      this.slashes.push({ x: p.x, y: p.y, angle, range, arc, color: '#f8fafc', timer: 0.15, maxTimer: 0.15 });
+      this.slashes.push({ x: p.x, y: p.y, angle, range, arc, color: isHeavy ? '#fde68a' : '#f8fafc', timer: isHeavy ? 0.19 : 0.15, maxTimer: isHeavy ? 0.19 : 0.15 });
       this._meleeHitCheck(p.x, p.y, angle, range, arc, dmg, 'phys', true, 8, true);
 
-      // 4단계 전설 검술 패시브: 바람 가르기 (검풍 투사체 추가 발사!)
+      // 4단계 전설 검술 패시브: 바람 가르기 (검 & 양손검 모두 발동!)
       const windLv = (p.skillLevels && p.skillLevels.wind_cleave) || (p.learnedSkills.includes('wind_cleave') ? 1 : 0);
-      if (windLv > 0 && wType === 'sword') {
+      if (windLv > 0 && (wType === 'sword' || wType === 'greatsword')) {
         const waveSpeed = 430;
         const waveReachPx = (6.5 + (windLv - 1) * 0.75) * PIXELS_PER_METER;
         const waveScale = 0.75 + (windLv - 1) * 0.2;
@@ -1877,9 +1877,16 @@ export class GameEngine {
     this.onHudDirty?.();
   }
 
+  _matchesWeaponReq(weaponReq) {
+    if (!weaponReq) return true;
+    const wt = this.derived.weaponType || 'sword';
+    if (weaponReq === 'sword') return wt === 'sword' || wt === 'greatsword';
+    return wt === weaponReq;
+  }
+
   _getBasicAttackCooldown() {
     const wType = this.derived.weaponType || 'sword';
-    const baseCd = wType === 'bow' ? 1.15 : 1.0;
+    const baseCd = wType === 'greatsword' ? 1.35 : wType === 'bow' ? 1.15 : wType === 'staff' ? 1.1 : 1.0;
     return baseCd / this.derived.atkSpeed;
   }
 
@@ -1956,7 +1963,7 @@ export class GameEngine {
       if (!sid || (p.skillCooldowns[i] || 0) > 0) continue;
       const sk = SKILLS[sid];
       if (!sk || sk.damageType !== 'buff') continue;
-      if (sk.weaponReq && this.derived.weaponType !== sk.weaponReq) continue;
+      if (!this._matchesWeaponReq(sk.weaponReq)) continue;
       if (this._shouldAutoCastBuff(sid)) {
         this.useSkill(i, moveVec, { auto: true });
       }
@@ -1973,7 +1980,7 @@ export class GameEngine {
         if (!sid || (p.skillCooldowns[i] || 0) > 0) continue;
         const sk = SKILLS[sid];
         if (!sk || sk.damageType !== 'phys') continue;
-        if (sk.weaponReq && this.derived.weaponType !== sk.weaponReq) continue;
+        if (!this._matchesWeaponReq(sk.weaponReq)) continue;
         const rangePx = this._getSkillRangePx(sk);
         const enemiesOnly = sid === 'grapple_hold';
         if (this._findClosestTargetInRange(rangePx, enemiesOnly)) {
@@ -2005,7 +2012,7 @@ export class GameEngine {
         if (!sid || (p.skillCooldowns[idx] || 0) > 0) continue;
         const sk = SKILLS[sid];
         if (!sk || sk.damageType !== 'mag') continue;
-        if (sk.weaponReq && this.derived.weaponType !== sk.weaponReq) continue;
+        if (!this._matchesWeaponReq(sk.weaponReq)) continue;
         const mpCost = sk.mpCost > 0 ? Math.max(1, Math.round(sk.mpCost * (1 - (this.perkBonus.mpCostReduction || 0)))) : 0;
         if (p.mp < mpCost) continue;
         const rangePx = this._getSkillRangePx(sk);
@@ -2051,8 +2058,8 @@ export class GameEngine {
       return false;
     }
 
-    // Enforce weapon-specific skills (e.g., Sword skills require Sword, Bow skills require Bow)
-    if (sk.weaponReq && this.derived.weaponType !== sk.weaponReq) {
+    // Enforce weapon-specific skills (e.g., Sword skills accept Sword & Greatsword, Bow skills require Bow)
+    if (!this._matchesWeaponReq(sk.weaponReq)) {
       if (!isAuto) {
         const reqLabel = sk.weaponReq === 'sword' ? '⚔️ 검 장착 필요!' : '🏹 활 장착 필요!';
         this.audio.play('miss');
@@ -2786,9 +2793,11 @@ export class GameEngine {
       dmg *= 1 + this.perkBonus.ambushBonusPct;
     }
     if (dmgType === 'phys') {
-      dmg = Math.max(1, dmg * (1 - (e.physResist || 0)) - e.defense * 0.55);
+      const effDef = Math.max(0, e.defense - (this.derived.armorPen || 0));
+      dmg = Math.max(1, dmg * (1 - (e.physResist || 0)) - effDef * 0.55);
     } else {
-      dmg = Math.max(1, dmg * (e.magWeak || 1) - e.defense * 0.2);
+      const effDef = Math.max(0, e.defense - (this.derived.magPen || 0));
+      dmg = Math.max(1, dmg * (e.magWeak || 1) - effDef * 0.2);
     }
 
     const isCrit = Math.random() * 100 < this.derived.critChance;
