@@ -2,7 +2,7 @@ import { STAT_KEYS, STAT_META, getAccountExpForNextLevel } from '../data/stats.j
 import { STAGES } from '../data/stages.js';
 import { PERK_CLASSES, PERKS, canUpgradePerk } from '../data/perks.js';
 import { SKILLS, SKILL_TREE_GROUPS, WEAPON_REQ_LABELS, getSkillMinLevel, getUnlockedNextSkills, getSkillReqLabel } from '../data/skills.js';
-import { EQUIP_SLOTS, BLACKSMITH_WEAPONS, createBlacksmithItem, getEnhanceCost } from '../data/items.js';
+import { EQUIP_SLOTS, BLACKSMITH_WEAPONS, createBlacksmithItem, getEnhanceCost, getWeaponTemplateById } from '../data/items.js';
 import { formatCardDeltas } from '../data/cards.js';
 
 export class UIManager {
@@ -539,8 +539,9 @@ export class UIManager {
       const renderItemStats = (it) => {
         const parts = [];
         const mult = 1 + (it.enhance || 0) * 0.14;
-        const reqKey = it.reqStat || (it.weaponType === 'staff' ? 'mag' : it.weaponType === 'bow' ? 'dex' : 'str');
-        const reqVal = it.reqVal || null;
+        const wTpl = it.slot === 'weapon' ? getWeaponTemplateById(it.id) : null;
+        const reqKey = 'str';
+        const reqVal = (wTpl && wTpl.reqVal) || it.reqVal || null;
         const ratio = reqVal ? Math.min(1, (d.totalStats[reqKey] || 0) / reqVal) : 1;
         if (it.physAtk) {
           const maxV = Math.round(it.physAtk * mult);
@@ -1414,11 +1415,11 @@ export class UIManager {
 
       body.innerHTML = `
         <div class="smith-layout">
-          <p class="muted-text">모든 무기는 <strong>요구 스텟</strong>에 비례해 최대 공격력·옵션이 발휘되며, 요구 스텟 초과분은 <strong>방어력 관통력</strong>으로 전환됩니다.</p>
+          <p class="muted-text">모든 무기(검·양손검·활·지팡이)는 <strong>요구 힘</strong>에 비례해 최대 공격력·옵션이 발휘되며, 요구 힘 초과분은 <strong>방어력 관통력</strong>으로 전환됩니다.</p>
           ${renderWeaponGroup('⚔️ 한손 검 (밸런스 · 방어/회피 · 요구: 힘)', swords)}
           ${renderWeaponGroup('🗡️ 양손검 (고화력 · 사거리 2.1m · 요구: 힘)', greatswords)}
-          ${renderWeaponGroup('🏹 활 (원거리 8.5m · 요구: 손놀림)', bows)}
-          ${renderWeaponGroup('🪄 지팡이 (마법 특화 · MP/회복 · 요구: 마력)', staves)}
+          ${renderWeaponGroup('🏹 활 (원거리 8.5m · 요구: 힘)', bows)}
+          ${renderWeaponGroup('🪄 지팡이 (마법 특화 · MP/회복 · 요구: 힘)', staves)}
           <div class="smith-group">
             <h4 class="smith-group-title">🔨 장착 중인 장비 강화 (+14%/강화)</h4>
             <div class="shop-list">

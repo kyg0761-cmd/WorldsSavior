@@ -209,7 +209,7 @@ export const BLACKSMITH_WEAPONS = [
   },
 
   // =========================================================================
-  // 3. 활 (원거리 특화 8.5m · 요구: 손놀림)
+  // 3. 활 (원거리 특화 8.5m · 요구: 힘)
   // =========================================================================
   {
     id: 'wood_bow',
@@ -226,7 +226,7 @@ export const BLACKSMITH_WEAPONS = [
     physAtk: 18,
     magAtk: 0,
     reach: 8.5,
-    reqStat: 'dex',
+    reqStat: 'str',
     reqVal: 10,
     bonuses: {},
     price: 40,
@@ -247,7 +247,7 @@ export const BLACKSMITH_WEAPONS = [
     physAtk: 32,
     magAtk: 0,
     reach: 8.5,
-    reqStat: 'dex',
+    reqStat: 'str',
     reqVal: 18,
     bonuses: {},
     price: 150,
@@ -268,7 +268,7 @@ export const BLACKSMITH_WEAPONS = [
     physAtk: 52,
     magAtk: 0,
     reach: 8.5,
-    reqStat: 'dex',
+    reqStat: 'str',
     reqVal: 28,
     bonuses: {},
     price: 700,
@@ -289,7 +289,7 @@ export const BLACKSMITH_WEAPONS = [
     physAtk: 78,
     magAtk: 0,
     reach: 8.5,
-    reqStat: 'dex',
+    reqStat: 'str',
     reqVal: 42,
     bonuses: {},
     price: 1900,
@@ -297,7 +297,7 @@ export const BLACKSMITH_WEAPONS = [
   },
 
   // =========================================================================
-  // 4. 지팡이 (마법 특화 · 최대 MP & MP 회복 · 원거리 마법탄 6.5m · 요구: 마력)
+  // 4. 지팡이 (마법 특화 · 최대 MP & MP 회복 · 원거리 마법탄 6.5m · 요구: 힘)
   // =========================================================================
   {
     id: 'wood_staff',
@@ -316,8 +316,8 @@ export const BLACKSMITH_WEAPONS = [
     mp: 15,
     mpRegenBonus: 0.25,
     reach: 6.5,
-    reqStat: 'mag',
-    reqVal: 10,
+    reqStat: 'str',
+    reqVal: 8,
     bonuses: {},
     price: 40,
     value: 40
@@ -339,8 +339,8 @@ export const BLACKSMITH_WEAPONS = [
     mp: 30,
     mpRegenBonus: 0.5,
     reach: 6.5,
-    reqStat: 'mag',
-    reqVal: 18,
+    reqStat: 'str',
+    reqVal: 14,
     bonuses: {},
     price: 150,
     value: 150
@@ -362,8 +362,8 @@ export const BLACKSMITH_WEAPONS = [
     mp: 55,
     mpRegenBonus: 0.85,
     reach: 6.5,
-    reqStat: 'mag',
-    reqVal: 28,
+    reqStat: 'str',
+    reqVal: 22,
     bonuses: {},
     price: 720,
     value: 720
@@ -385,8 +385,8 @@ export const BLACKSMITH_WEAPONS = [
     mp: 90,
     mpRegenBonus: 1.35,
     reach: 6.5,
-    reqStat: 'mag',
-    reqVal: 42,
+    reqStat: 'str',
+    reqVal: 32,
     bonuses: {},
     price: 1950,
     value: 1950

@@ -150,11 +150,13 @@ export function computeDerivedStats(player, perkBonus) {
   const rawWeapon = slots.weapon;
   if (rawWeapon) {
     const tpl = getWeaponTemplateById(rawWeapon.id);
-    const wpn = (rawWeapon.reqStat && rawWeapon.reqVal) ? rawWeapon : (tpl ? { ...tpl, enhance: rawWeapon.enhance || 0 } : rawWeapon);
+    const wpn = tpl
+      ? { ...tpl, ...rawWeapon, reqStat: 'str', reqVal: tpl.reqVal }
+      : rawWeapon;
     const enhanceMult = 1 + (wpn.enhance || 0) * 0.14;
     weaponType = wpn.weaponType || 'sword';
     weaponReach = typeof wpn.reach === 'number' ? wpn.reach : 1.5;
-    weaponReqStat = wpn.reqStat || (weaponType === 'staff' ? 'mag' : weaponType === 'bow' ? 'dex' : 'str');
+    weaponReqStat = 'str';
     weaponReqVal = Math.max(1, wpn.reqVal || 10);
 
     const curReqStat = total[weaponReqStat] || 0;
