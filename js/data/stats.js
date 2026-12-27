@@ -42,7 +42,7 @@ export const STAT_META = {
     short: '강인',
     icon: '❤️',
     color: '#ec4899',
-    desc: '최대 HP, 기본 방어력, 마을/성채 회복 속도를 높입니다.'
+    desc: '최대 HP, 단단함·질김(물리 방어), 마을/성채 회복 속도를 높입니다.'
   },
   per: {
     key: 'per',
@@ -84,6 +84,35 @@ export function computeHitChance(attackerAcc, defenderEva) {
 }
 
 /**
+ * Fallout-inspired Absolute (DT) + Relative (DR) Defense Mitigation:
+ * - Physical:
+ *     DT = 단단함(hardness), penetrated by 묵직함(heaviness)
+ *     DR = 질김(toughness, 0~85%), penetrated by 예리함(sharpness)
+ * - Magic (no magic penetration for now):
+ *     DT = 마법 방어력(magDef)
+ *     DR = 마법 저항력(magRes, 0~85%)
+ * Formula: max(1, (rawDamage - effDT) * (1 - effDR))
+ */
+export function computeMitigatedDamage(rawDamage, dmgType, defender = {}, attacker = {}) {
+  if (dmgType === 'mag') {
+    const dt = Math.max(0, defender.magDef || 0);
+    const dr = Math.max(0, Math.min(0.85, defender.magRes || 0));
+    const magWeak = defender.magWeak || 1;
+    const afterDt = Math.max(0, rawDamage * magWeak - dt);
+    return Math.max(1, afterDt * (1 - dr));
+  }
+
+  const baseDt = Math.max(0, defender.hardness ?? defender.defense ?? 0);
+  const baseDr = Math.max(0, Math.min(0.85, defender.toughness ?? defender.physResist ?? 0));
+  const heaviness = Math.max(0, attacker.heaviness || 0);
+  const sharpness = Math.max(0, attacker.sharpness || 0);
+  const effDt = Math.max(0, baseDt - heaviness);
+  const effDr = Math.max(0, Math.min(0.85, baseDr - sharpness));
+  const afterDt = Math.max(0, rawDamage - effDt);
+  return Math.max(1, afterDt * (1 - effDr));
+}
+
+/**
  * Computes total effective 6 stats + all derived combat/exploration stats
  * from base stats, equipment, stage level, and permanent Soul Power perks.
  */
@@ -94,7 +123,10 @@ export function computeDerivedStats(player, perkBonus) {
   //    so weapon mastery ratio is computed cleanly against the player's true stat!
   let eqNonWpnPhys = 0;
   let eqNonWpnMag = 0;
-  let eqDef = 0;
+  let eqHardness = 0;
+  let eqToughness = 0;
+  let eqMagDef = 0;
+  let eqMagRes = 0;
   let eqEva = 0;
   let eqHp = 0;
   let eqMp = 0;
@@ -108,7 +140,10 @@ export function computeDerivedStats(player, perkBonus) {
     const enhanceMult = 1 + (item.enhance || 0) * 0.14;
     if (item.physAtk) eqNonWpnPhys += item.physAtk * enhanceMult;
     if (item.magAtk) eqNonWpnMag += item.magAtk * enhanceMult;
-    if (item.defense) eqDef += item.defense * enhanceMult;
+    if (item.hardness || item.defense) eqHardness += (item.hardness ?? item.defense) * enhanceMult;
+    if (item.toughness) eqToughness += item.toughness;
+    if (item.magDef) eqMagDef += item.magDef * enhanceMult;
+    if (item.magRes) eqMagRes += item.magRes;
     if (item.evasion) eqEva += item.evasion * enhanceMult;
     if (item.hp) eqHp += item.hp * enhanceMult;
     if (item.mp) eqMp += item.mp * enhanceMult;
@@ -134,16 +169,16 @@ export function computeDerivedStats(player, perkBonus) {
   const bonusPer = buffs.hawkEye > 0 ? 6 : 0;
   total.per += bonusPer;
 
-  // 2. Equipped Weapon Mastery Scaling (All weapons: Sword, Greatsword, Bow, Staff!)
-  //    - Below reqVal: Attack & ALL other stats on the weapon scale linearly by (curStat / reqVal)
-  //    - At/Above reqVal: Weapon hits 100% max power (capped!), excess stat grants Defense Penetration!
+  // 2. Equipped Weapon Mastery Scaling (All weapons require STR!)
+  //    - Below reqVal: Attack & ALL other stats on the weapon (sharpness, heaviness, hardness, etc.) scale linearly by (STR / reqVal)
+  //    - At/Above reqVal: Weapon hits 100% max power (capped!), excess STR grants 묵직함 (Heaviness / DT Penetration)!
   let weaponType = 'sword';
   let weaponReach = 1.5; // meters
   let weaponReqStat = 'str';
   let weaponReqVal = 10;
   let weaponMasteryRatio = 1.0;
-  let armorPen = 0;
-  let magPen = 0;
+  let heaviness = 0;  // 묵직함 (단단함 관통)
+  let sharpness = 0;  // 예리함 (질김 관통, 0~1)
   let wpnPhysAtk = 0;
   let wpnMagAtk = 0;
 
@@ -151,7 +186,15 @@ export function computeDerivedStats(player, perkBonus) {
   if (rawWeapon) {
     const tpl = getWeaponTemplateById(rawWeapon.id);
     const wpn = tpl
-      ? { ...tpl, ...rawWeapon, reqStat: 'str', reqVal: tpl.reqVal }
+      ? {
+          ...tpl,
+          ...rawWeapon,
+          reqStat: 'str',
+          reqVal: tpl.reqVal,
+          sharpness: tpl.sharpness || 0,
+          heaviness: tpl.heaviness || 0,
+          hardness: tpl.hardness ?? tpl.defense ?? 0
+        }
       : rawWeapon;
     const enhanceMult = 1 + (wpn.enhance || 0) * 0.14;
     weaponType = wpn.weaponType || 'sword';
@@ -165,7 +208,7 @@ export function computeDerivedStats(player, perkBonus) {
 
     if (wpn.physAtk) wpnPhysAtk = wpn.physAtk * enhanceMult * weaponMasteryRatio;
     if (wpn.magAtk) wpnMagAtk = wpn.magAtk * enhanceMult * weaponMasteryRatio;
-    if (wpn.defense) eqDef += wpn.defense * enhanceMult * weaponMasteryRatio;
+    if (wpn.hardness || wpn.defense) eqHardness += (wpn.hardness ?? wpn.defense) * enhanceMult * weaponMasteryRatio;
     if (wpn.evasion) eqEva += wpn.evasion * enhanceMult * weaponMasteryRatio;
     if (wpn.hp) eqHp += wpn.hp * enhanceMult * weaponMasteryRatio;
     if (wpn.mp) eqMp += wpn.mp * enhanceMult * weaponMasteryRatio;
@@ -176,12 +219,16 @@ export function computeDerivedStats(player, perkBonus) {
       }
     }
 
-    if (weaponType === 'staff') {
-      magPen = Number((overflow * 0.8).toFixed(1));
-    } else {
-      armorPen = Number((overflow * 0.8).toFixed(1));
+    // Weapon penetration stats (Magic has NO penetration for now)
+    if (weaponType !== 'staff') {
+      if (wpn.heaviness) heaviness += wpn.heaviness * weaponMasteryRatio;
+      if (wpn.sharpness) sharpness += wpn.sharpness * weaponMasteryRatio;
+      // Excess STR beyond weapon's required STR directly adds 묵직함!
+      heaviness += overflow;
     }
   }
+  heaviness = Number(heaviness.toFixed(1));
+  sharpness = Number(Math.min(1.0, sharpness).toFixed(3));
 
   // Passive skill level helper
   const getPassiveLv = (id) => {
@@ -286,8 +333,16 @@ export function computeDerivedStats(player, perkBonus) {
   let maxMp = 42 + total.mag * 5.5 + (player.level - 1) * 2 + Math.round(eqMp);
   maxMp = Math.round(maxMp * (1 + (perkBonus.maxMpPct || 0)));
 
-  let defense = total.vit * 0.48 + eqDef + (perkBonus.defenseFlat || 0);
-  if (buffs.guardShout > 0) defense += 10 + total.vit * 0.5;
+  // 4-Stat Defense System:
+  // - 단단함 (hardness): Physical DT (flat reduction)
+  // - 질김 (toughness): Physical DR (% reduction)
+  // - 마법 방어력 (magDef): Magic DT (flat reduction)
+  // - 마법 저항력 (magRes): Magic DR (% reduction)
+  let hardness = total.vit * 0.25 + eqHardness + (perkBonus.defenseFlat || 0);
+  if (buffs.guardShout > 0) hardness += 10 + total.vit * 0.5;
+  const toughness = Math.min(0.45, 0.05 + total.vit * 0.008 + eqToughness);
+  const magDef = total.mag * 0.25 + total.vit * 0.1 + eqMagDef;
+  const magRes = Math.min(0.45, 0.04 + total.mag * 0.007 + eqMagRes);
 
   const visionRadius = (5.8 + total.per * 0.22) * (1 + (perkBonus.visionPct || 0));
   const stealthDetectRadius = (2.3 + total.per * 0.34) * (1 + (perkBonus.stealthDetectPct || 0));
@@ -315,8 +370,8 @@ export function computeDerivedStats(player, perkBonus) {
     weaponReqStat,
     weaponReqVal,
     weaponMasteryRatio: Number(weaponMasteryRatio.toFixed(3)),
-    armorPen,
-    magPen,
+    heaviness,
+    sharpness,
     physAtk: Math.max(1, Math.round(physAtk)),
     magAtk: Math.max(1, Math.round(magAtk)),
     atkSpeed: Number(atkSpeed.toFixed(2)),
@@ -327,7 +382,11 @@ export function computeDerivedStats(player, perkBonus) {
     passiveSkillDmgPct,
     maxHp,
     maxMp,
-    defense: Math.round(defense),
+    hardness: Math.round(hardness),
+    toughness: Number(toughness.toFixed(3)),
+    magDef: Math.round(magDef),
+    magRes: Number(magRes.toFixed(3)),
+    defense: Math.round(hardness),
     visionRadius: Number(visionRadius.toFixed(2)),
     stealthDetectRadius: Number(stealthDetectRadius.toFixed(2)),
     critChance: Number(critChance.toFixed(1)),

@@ -510,7 +510,8 @@ export class UIManager {
               <div><span>물리 공격력</span><strong>${d.physAtk}</strong></div>
               <div><span>마법 공격력</span><strong>${d.magAtk}</strong></div>
               <div><span>무기 발휘율</span><strong>${Math.round((d.weaponMasteryRatio || 0) * 100)}% (${STAT_META[d.weaponReqStat || 'str'].short} ${d.totalStats[d.weaponReqStat || 'str']}/${d.weaponReqVal || 10})</strong></div>
-              <div><span>방어 관통력</span><strong>${d.armorPen || 0}${d.magPen ? ` / 마관 ${d.magPen}` : ''}</strong></div>
+              <div><span>묵직함 (단단함 관통)</span><strong>${d.heaviness || 0}</strong></div>
+              <div><span>예리함 (질김 관통)</span><strong>${Math.round((d.sharpness || 0) * 100)}%</strong></div>
               <div><span>공격 속도</span><strong>${d.atkSpeed}x</strong></div>
               <div><span>명중력</span><strong>${d.accuracy}</strong></div>
               <div><span>이동 속도</span><strong>${d.moveSpeed}</strong></div>
@@ -519,7 +520,10 @@ export class UIManager {
               <div><span>치명타 배율</span><strong>${d.critMult}x</strong></div>
               <div><span>최대 HP</span><strong>${d.maxHp}</strong></div>
               <div><span>최대 MP</span><strong>${d.maxMp}</strong></div>
-              <div><span>방어력</span><strong>${d.defense}</strong></div>
+              <div><span>단단함 (물리 절대방어)</span><strong>${d.hardness ?? d.defense ?? 0}</strong></div>
+              <div><span>질김 (물리 상대방어)</span><strong>${Math.round((d.toughness || 0) * 100)}%</strong></div>
+              <div><span>마법 방어력 (절대)</span><strong>${d.magDef || 0}</strong></div>
+              <div><span>마법 저항력 (상대)</span><strong>${Math.round((d.magRes || 0) * 100)}%</strong></div>
               <div><span>마을 회복속도</span><strong>${((d.safeHealPctPerSec || 0.08) * 100).toFixed(1)}%/초</strong></div>
               <div><span>무기 사거리</span><strong>${d.weaponReach.toFixed(1)}m</strong></div>
               <div><span>시야 반경</span><strong>${d.visionRadius.toFixed(1)}m</strong></div>
@@ -557,8 +561,13 @@ export class UIManager {
         if (reqVal) {
           parts.push(`요구 ${STAT_META[reqKey].short} ${reqVal} (${Math.round(ratio * 100)}%)`);
         }
+        const sharp = (wTpl && wTpl.sharpness) ?? it.sharpness ?? 0;
+        const heavy = (wTpl && wTpl.heaviness) ?? it.heaviness ?? 0;
+        const hard = (wTpl && (wTpl.hardness ?? wTpl.defense)) ?? (it.hardness ?? it.defense ?? 0);
+        if (sharp) parts.push(`예리함 ${Math.round(sharp * ratio * 100)}%/${Math.round(sharp * 100)}%`);
+        if (heavy) parts.push(`묵직함 ${(heavy * ratio).toFixed(1)}/${heavy}`);
         if (typeof it.reach === 'number') parts.push(`사거리 ${it.reach.toFixed(1)}m`);
-        if (it.defense) parts.push(`방어 ${Math.round(it.defense * mult * ratio)}/${Math.round(it.defense * mult)}`);
+        if (hard) parts.push(`단단함 ${Math.round(hard * mult * ratio)}/${Math.round(hard * mult)}`);
         if (it.evasion) parts.push(`회피 ${Math.round(it.evasion * mult * ratio)}/${Math.round(it.evasion * mult)}`);
         if (it.hp) parts.push(`HP+${Math.round(it.hp * mult * ratio)}`);
         if (it.mp) parts.push(`MP+${Math.round(it.mp * mult * ratio)}`);
@@ -1392,6 +1401,8 @@ export class UIManager {
     } else if (this.activeCampTab === 'smith') {
       const swords = BLACKSMITH_WEAPONS.filter((w) => w.weaponType === 'sword');
       const greatswords = BLACKSMITH_WEAPONS.filter((w) => w.weaponType === 'greatsword');
+      const spears = BLACKSMITH_WEAPONS.filter((w) => w.weaponType === 'spear');
+      const maces = BLACKSMITH_WEAPONS.filter((w) => w.weaponType === 'mace');
       const bows = BLACKSMITH_WEAPONS.filter((w) => w.weaponType === 'bow');
       const staves = BLACKSMITH_WEAPONS.filter((w) => w.weaponType === 'staff');
       const dStats = eng.derived ? eng.derived.totalStats : p.stats;
@@ -1406,7 +1417,9 @@ export class UIManager {
         if (w.physAtk) parts.push(`최대 물공 ${w.physAtk} (현재 ${Math.round(w.physAtk * ratio)})`);
         if (w.magAtk) parts.push(`최대 마공 ${w.magAtk} (현재 ${Math.round(w.magAtk * ratio)})`);
         parts.push(`요구 ${STAT_META[rk].short} ${rv} (${pct}%)`);
-        if (w.defense) parts.push(`방어 +${w.defense}`);
+        if (w.sharpness) parts.push(`예리함 +${Math.round(w.sharpness * 100)}%`);
+        if (w.heaviness) parts.push(`묵직함 +${w.heaviness}`);
+        if (w.hardness || w.defense) parts.push(`단단함 +${w.hardness ?? w.defense}`);
         if (w.evasion) parts.push(`회피 +${w.evasion}`);
         if (w.mp) parts.push(`MP +${w.mp}`);
         if (w.mpRegenBonus) parts.push(`MP회복 +${w.mpRegenBonus}/초`);
@@ -1441,11 +1454,13 @@ export class UIManager {
 
       body.innerHTML = `
         <div class="smith-layout">
-          <p class="muted-text">모든 무기(검·양손검·활·지팡이)는 <strong>요구 힘</strong>에 비례해 최대 공격력·옵션이 발휘되며, 요구 힘 초과분은 <strong>방어력 관통력</strong>으로 전환됩니다.</p>
-          ${renderWeaponGroup('⚔️ 한손 검 (밸런스 · 방어/회피 · 요구: 힘)', swords)}
-          ${renderWeaponGroup('🗡️ 양손검 (고화력 · 사거리 2.1m · 요구: 힘)', greatswords)}
-          ${renderWeaponGroup('🏹 활 (원거리 8.5m · 요구: 힘)', bows)}
-          ${renderWeaponGroup('🪄 지팡이 (마법 특화 · MP/회복 · 요구: 힘)', staves)}
+          <p class="muted-text">모든 무기는 <strong>요구 힘</strong>에 비례해 공격력·옵션(예리함/묵직함 등)이 발휘되며, 요구 힘 초과분은 그대로 <strong>묵직함(단단함 관통)</strong>으로 전환됩니다.</p>
+          ${renderWeaponGroup('⚔️ 한손 검 (베기 · 주 예리함+부 묵직함 · 단단함/회피 · 요구: 힘)', swords)}
+          ${renderWeaponGroup('🗡️ 양손검 (베기 · 주 예리함+강한 묵직함 · 2.1m · 요구: 힘)', greatswords)}
+          ${renderWeaponGroup('🔱 창 (찌르기 · 높은 예리함 · 질김 관통 · 2.0m · 요구: 힘)', spears)}
+          ${renderWeaponGroup('🔨 둔기 (타격 · 높은 묵직함 · 단단함 파쇄 · 1.4m · 요구: 힘)', maces)}
+          ${renderWeaponGroup('🏹 활 (원거리 찌르기 · 예리함 · 8.5m · 요구: 힘)', bows)}
+          ${renderWeaponGroup('🪄 지팡이 (마법 특화 · MP/회복 · 관통 없음 · 요구: 힘)', staves)}
           <div class="smith-group">
             <h4 class="smith-group-title">🔨 장착 중인 장비 강화 (+14%/강화)</h4>
             <div class="shop-list">

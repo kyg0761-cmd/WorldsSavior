@@ -1,5 +1,5 @@
-import { PIXELS_PER_METER, createBaseStats, computeDerivedStats, computeHitChance, getStageExpForNextLevel } from '../data/stats.js';
-import { getStageById } from '../data/stages.js';
+import { PIXELS_PER_METER, createBaseStats, computeDerivedStats, computeHitChance, computeMitigatedDamage, getStageExpForNextLevel } from '../data/stats.js';
+import { ENEMY_TYPES, getStageById } from '../data/stages.js';
 import { computePerkBonuses } from '../data/perks.js';
 import { SKILLS } from '../data/skills.js';
 import { createStarterWeapon } from '../data/items.js';
@@ -224,6 +224,24 @@ export class GameEngine {
     this.world.finalWarStarted = !!saved.finalWarStarted;
     this.world.bossDefeated = !!saved.bossDefeated;
     this.world.bossAscensionDone = saved.bossDefeated ? true : !!saved.bossAscensionDone;
+
+    // Backfill 4-defense stats on restored enemies & allies from older saves
+    for (const e of this.world.enemies || []) {
+      const def = ENEMY_TYPES[e.typeId];
+      if (typeof e.hardness !== 'number') e.hardness = def?.hardness ?? e.defense ?? 0;
+      if (typeof e.toughness !== 'number') e.toughness = def?.toughness ?? e.physResist ?? 0.20;
+      if (typeof e.magDef !== 'number') e.magDef = def?.magDef ?? 0;
+      if (typeof e.magRes !== 'number') e.magRes = def?.magRes ?? 0.05;
+    }
+    for (const a of this.world.allies || []) {
+      const isK = a.kind === 'knight';
+      if (typeof a.hardness !== 'number') a.hardness = isK ? 8 : 5;
+      if (typeof a.toughness !== 'number') a.toughness = 0.20;
+      if (typeof a.magDef !== 'number') a.magDef = isK ? 4 : 2;
+      if (typeof a.magRes !== 'number') a.magRes = 0.10;
+      if (typeof a.heaviness !== 'number') a.heaviness = isK ? 4 : 2;
+      if (typeof a.sharpness !== 'number') a.sharpness = isK ? 0.14 : 0.10;
+    }
 
     this.player = saved.player;
     this.player.channelBeam = null;
@@ -1577,7 +1595,7 @@ export class GameEngine {
           this._moveSmartTowards(a, target.x, target.y, a.speed, dt, MAX_GUARD_PATH_TILES + 2);
         } else if (a.attackCd <= 0) {
           a.attackCd = a.kind === 'knight' ? 0.82 : 0.85;
-          const dmg = Math.max(2, Math.round(a.physAtk - target.defense * 0.4));
+          const dmg = Math.max(1, Math.round(computeMitigatedDamage(a.physAtk, 'phys', target, a)));
           target.hp -= dmg;
           target.hitFlash = 0.12;
           if (Math.hypot(a.x - this.player.x, a.y - this.player.y) < 420) {
@@ -1799,13 +1817,18 @@ export class GameEngine {
         bonusMagic: Math.round(this.derived.totalStats.mag * (this.perkBonus.bonusMagicOnHitRatio || 0))
       });
     } else {
-      // Narrow, single-target melee strike using weapon's exact meter reach (Sword = 1.5m, Greatsword = 2.1m)
+      // Narrow, single-target melee strike using weapon's exact meter reach
+      // (Sword 1.5m, Greatsword 2.1m, Spear 2.0m pierce, Mace 1.4m blunt)
       this.audio.play('swing');
       const range = reachPx;
       const isHeavy = wType === 'greatsword';
-      const arc = isHeavy ? Math.PI * 0.48 : Math.PI * 0.36;
+      const isSpear = wType === 'spear';
+      const isMace = wType === 'mace';
+      const arc = isHeavy ? Math.PI * 0.48 : isMace ? Math.PI * 0.44 : isSpear ? Math.PI * 0.24 : Math.PI * 0.36;
+      const slashColor = isHeavy ? '#fde68a' : isMace ? '#fbbf24' : isSpear ? '#e0f2fe' : '#f8fafc';
+      const slashDur = (isHeavy || isMace) ? 0.19 : 0.15;
       const dmg = Math.round(this.derived.physAtk * spellbladeMult);
-      this.slashes.push({ x: p.x, y: p.y, angle, range, arc, color: isHeavy ? '#fde68a' : '#f8fafc', timer: isHeavy ? 0.19 : 0.15, maxTimer: isHeavy ? 0.19 : 0.15 });
+      this.slashes.push({ x: p.x, y: p.y, angle, range, arc, color: slashColor, timer: slashDur, maxTimer: slashDur });
       this._meleeHitCheck(p.x, p.y, angle, range, arc, dmg, 'phys', true, 8, true);
 
       // 4단계 전설 검술 패시브: 바람 가르기 (검 & 양손검 모두 발동!)
@@ -1896,7 +1919,12 @@ export class GameEngine {
 
   _getBasicAttackCooldown() {
     const wType = this.derived.weaponType || 'sword';
-    const baseCd = wType === 'greatsword' ? 1.35 : wType === 'bow' ? 1.15 : wType === 'staff' ? 1.1 : 1.0;
+    const baseCd = wType === 'greatsword' ? 1.35
+      : wType === 'mace' ? 1.18
+      : wType === 'bow' ? 1.15
+      : wType === 'staff' ? 1.10
+      : wType === 'spear' ? 1.02
+      : 1.0;
     return baseCd / this.derived.atkSpeed;
   }
 
@@ -2788,7 +2816,7 @@ export class GameEngine {
     gr.tickTimer -= dt;
     if (gr.tickTimer <= 0) {
       gr.tickTimer = 0.4;
-      let dmg = Math.max(1, gr.tickDamage * (1 - (target.physResist || 0)) - target.defense * 0.45);
+      const dmg = computeMitigatedDamage(gr.tickDamage, 'phys', target, this.derived);
       const finalDmg = Math.max(1, Math.round(dmg));
       target.hp -= finalDmg;
       target.hitFlash = 0.12;
@@ -2820,11 +2848,9 @@ export class GameEngine {
       dmg *= 1 + this.perkBonus.ambushBonusPct;
     }
     if (dmgType === 'phys') {
-      const effDef = Math.max(0, e.defense - (this.derived.armorPen || 0));
-      dmg = Math.max(1, dmg * (1 - (e.physResist || 0)) - effDef * 0.55);
+      dmg = computeMitigatedDamage(dmg, 'phys', e, this.derived);
     } else {
-      const effDef = Math.max(0, e.defense - (this.derived.magPen || 0));
-      dmg = Math.max(1, dmg * (e.magWeak || 1) - effDef * 0.2);
+      dmg = computeMitigatedDamage(dmg, 'mag', e, null);
     }
 
     const isCrit = Math.random() * 100 < this.derived.critChance;
@@ -2832,7 +2858,7 @@ export class GameEngine {
     if (this.player.buffs.riposte > 0) this.player.buffs.riposte = 0;
 
     let finalDmg = Math.max(1, Math.round(dmg));
-    if (bonusMagic > 0) finalDmg += Math.max(1, Math.round(bonusMagic * (e.magWeak || 1)));
+    if (bonusMagic > 0) finalDmg += Math.max(1, Math.round(computeMitigatedDamage(bonusMagic, 'mag', e, null)));
 
     e.hp -= finalDmg;
     e.hitFlash = 0.14;
@@ -3087,7 +3113,7 @@ export class GameEngine {
       return;
     }
 
-    let dmg = dmgType === 'phys' ? rawDamage - this.derived.defense * 0.55 : rawDamage - this.derived.defense * 0.25;
+    let dmg = computeMitigatedDamage(rawDamage, dmgType, this.derived, null);
     dmg *= 1 - (this.perkBonus.damageTakenReduction || 0);
 
     // Directional Active Guard barrier:
@@ -3220,7 +3246,7 @@ export class GameEngine {
         for (const ally of this.world.allies || []) {
           if (!ally.dead && !da.hitAllies.has(ally.uid) && Math.hypot(ally.x - e.x, ally.y - e.y) <= e.radius + ally.radius + 8) {
             da.hitAllies.add(ally.uid);
-            const admg = Math.max(2, Math.round(da.damage - ally.defense * 0.5));
+            const admg = Math.max(1, Math.round(computeMitigatedDamage(da.damage, 'phys', ally, null)));
             ally.hp -= admg;
             ally.hitFlash = 0.14;
             if (ally.hp <= 0) ally.dead = true;
@@ -3303,7 +3329,7 @@ export class GameEngine {
             // Also hit allied guards inside strike zone
             for (const ally of this.world.allies || []) {
               if (!ally.dead && Math.hypot(ally.x - aw.x, ally.y - aw.y) <= aw.radius + ally.radius) {
-                const admg = Math.max(2, Math.round(aw.damage - ally.defense * 0.5));
+                const admg = Math.max(1, Math.round(computeMitigatedDamage(aw.damage, aw.dmgType || 'phys', ally, null)));
                 ally.hp -= admg;
                 ally.hitFlash = 0.14;
                 if (ally.hp <= 0) ally.dead = true;
@@ -3740,7 +3766,7 @@ export class GameEngine {
           }
           for (const ally of this.world.allies || []) {
             if (!ally.dead && Math.hypot(ally.x - tipX, ally.y - tipY) <= 22 + ally.radius) {
-              const admg = Math.max(2, Math.round(e.physAtk - ally.defense * 0.5));
+              const admg = Math.max(1, Math.round(computeMitigatedDamage(e.physAtk, 'phys', ally, null)));
               ally.hp -= admg;
               ally.hitFlash = 0.14;
               if (ally.hp <= 0) ally.dead = true;
@@ -3937,7 +3963,7 @@ export class GameEngine {
         if (!hit) {
           for (const ally of this.world.allies || []) {
             if (!ally.dead && Math.hypot(ally.x - pr.x, ally.y - pr.y) <= ally.radius + pr.radius) {
-              ally.hp -= Math.max(2, Math.round(pr.damage - ally.defense * 0.4));
+              ally.hp -= Math.max(1, Math.round(computeMitigatedDamage(pr.damage, pr.damageType || 'phys', ally, null)));
               ally.hitFlash = 0.14;
               if (ally.hp <= 0) ally.dead = true;
               hit = true;
