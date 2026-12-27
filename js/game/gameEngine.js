@@ -3,7 +3,7 @@ import { getStageById } from '../data/stages.js';
 import { computePerkBonuses } from '../data/perks.js';
 import { SKILLS } from '../data/skills.js';
 import { createStarterWeapon } from '../data/items.js';
-import { BASE_SKILL_BONUS_CHANCE, rollStatCards, rollSkillCards, applyLevelUpCard } from '../data/cards.js';
+import { getSkillBonusChance, rollStatCards, rollSkillCards, applyLevelUpCard } from '../data/cards.js';
 import {
   generateWorldMap,
   isPositionWalkable,
@@ -382,7 +382,7 @@ export class GameEngine {
     } else {
       p.pendingLevelUps = Math.max(0, (p.pendingLevelUps || 1) - 1);
       // Roll lucky Bonus Skill Card round!
-      const skillChance = Math.min(0.95, BASE_SKILL_BONUS_CHANCE + (this.perkBonus.skillBonusChance || 0));
+      const skillChance = getSkillBonusChance(this.perkBonus);
       if (Math.random() < skillChance) {
         p.pendingSkillDrafts = (p.pendingSkillDrafts || 0) + 1;
         bonusTriggered = true;

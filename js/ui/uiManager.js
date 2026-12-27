@@ -1,9 +1,9 @@
 import { STAT_KEYS, STAT_META, getAccountExpForNextLevel } from '../data/stats.js';
 import { STAGES } from '../data/stages.js';
-import { PERK_CLASSES, PERKS, canUpgradePerk } from '../data/perks.js';
+import { PERK_CLASSES, PERKS, canUpgradePerk, computePerkBonuses } from '../data/perks.js';
 import { SKILLS, SKILL_TREE_GROUPS, WEAPON_REQ_LABELS, getSkillMinLevel, getUnlockedNextSkills, getSkillReqLabel } from '../data/skills.js';
 import { EQUIP_SLOTS, BLACKSMITH_WEAPONS, createBlacksmithItem, getEnhanceCost, getWeaponTemplateById } from '../data/items.js';
-import { formatCardDeltas } from '../data/cards.js';
+import { formatCardDeltas, getSkillBonusChance, getSkillCategoryShares } from '../data/cards.js';
 
 export class UIManager {
   constructor(app) {
@@ -524,6 +524,7 @@ export class UIManager {
               <div><span>무기 사거리</span><strong>${d.weaponReach.toFixed(1)}m</strong></div>
               <div><span>시야 반경</span><strong>${d.visionRadius.toFixed(1)}m</strong></div>
               <div><span>은신 포착</span><strong>${d.stealthDetectRadius.toFixed(1)}m</strong></div>
+              <div><span>스킬 등장 확률</span><strong>${Math.round(getSkillBonusChance(eng.perkBonus) * 100)}%</strong></div>
               <div><span>처치 수</span><strong>${p.kills}</strong></div>
             </div>
           </div>
@@ -892,11 +893,12 @@ export class UIManager {
         : `남은 스텟 레벨업: ${p.pendingLevelUps || 0}회`;
     }
 
+    const skillChancePct = Math.round(getSkillBonusChance(eng.perkBonus) * 100);
     const body = document.getElementById('levelup-modal-body');
     body.innerHTML = `
       ${isSkillBonus
         ? '<div class="bonus-skill-banner">✨ 행운이 따라 보너스 스킬 카드 3장이 한 번 더 등장했습니다! 원하는 스킬 1장을 획득·강화하세요!</div>'
-        : '<p class="card-draft-hint">3장의 랜덤 스텟 카드 중 1장을 선택하세요. (선택 후 운이 좋으면 보너스 스킬 카드가 한 번 더 등장합니다!)</p>'}
+        : `<p class="card-draft-hint">3장의 랜덤 스텟 카드 중 1장을 선택하세요. (선택 후 <strong>${skillChancePct}%</strong> 확률로 보너스 스킬 카드가 한 번 더 등장합니다!)</p>`}
       <div class="card-draft-grid">
         ${offer.cards.map((c, idx) => {
           const deltas = formatCardDeltas(c.deltas || {});
@@ -936,7 +938,7 @@ export class UIManager {
   _getPerkLayout() {
     if (this._perkLayoutCache) return this._perkLayoutCache;
 
-    const BOARD = 1500;
+    const BOARD = 1720;
     const CX = BOARD / 2;
     const CY = BOARD / 2;
 
@@ -952,10 +954,11 @@ export class UIManager {
     const edges = [];
     const labels = [];
 
-    const ROOT_DIST = 168;
-    const T1_DIST = 345;
-    const T2_DIST = 505;
-    const BRANCH_SPREAD = (28 * Math.PI) / 180;
+    const ROOT_DIST = 165;
+    const SKILL_DIST = 305;
+    const T1_DIST = 475;
+    const T2_DIST = 625;
+    const BRANCH_SPREAD = (27 * Math.PI) / 180;
 
     for (const cls of PERK_CLASSES) {
       const baseAng = classAngles[cls.id] ?? 0;
@@ -970,20 +973,36 @@ export class UIManager {
         branchName: '기본 뿌리',
         x: rx,
         y: ry,
-        isRoot: true
+        isRoot: true,
+        isSkillNode: false
       });
       edges.push({ fromX: CX, fromY: CY, toX: rx, toY: ry, perkId: cls.rootPerkId, fromPerkId: null, color: cls.color });
 
       // Class banner label between Soul Core & Root
       labels.push({
-        x: Math.round(CX + Math.cos(baseAng) * 96),
-        y: Math.round(CY + Math.sin(baseAng) * 96),
+        x: Math.round(CX + Math.cos(baseAng) * 94),
+        y: Math.round(CY + Math.sin(baseAng) * 94),
         text: `${cls.icon} ${cls.name}`,
         color: cls.color,
         kind: 'class'
       });
 
-      // 3 Sub-class branches fanning outward
+      // Skill Discovery trunk node between Root & 3 Sub-class branches
+      const sx = Math.round(CX + Math.cos(baseAng) * SKILL_DIST);
+      const sy = Math.round(CY + Math.sin(baseAng) * SKILL_DIST);
+      nodes.push({
+        id: cls.skillPerkId,
+        perk: PERKS[cls.skillPerkId],
+        classDef: cls,
+        branchName: '✨ 스킬 깨달음 (핵심 길목)',
+        x: sx,
+        y: sy,
+        isRoot: false,
+        isSkillNode: true
+      });
+      edges.push({ fromX: rx, fromY: ry, toX: sx, toY: sy, perkId: cls.skillPerkId, fromPerkId: cls.rootPerkId, color: cls.color });
+
+      // 3 Sub-class branches fanning outward from the Skill Discovery node
       cls.branches.forEach((br, bIdx) => {
         const offset = (bIdx - 1) * BRANCH_SPREAD;
         const ang = baseAng + offset;
@@ -1002,7 +1021,8 @@ export class UIManager {
           branchName: `${br.icon} ${br.name} (${br.tag})`,
           x: x1,
           y: y1,
-          isRoot: false
+          isRoot: false,
+          isSkillNode: false
         });
         nodes.push({
           id: t2Id,
@@ -1011,15 +1031,16 @@ export class UIManager {
           branchName: `${br.icon} ${br.name} (${br.tag})`,
           x: x2,
           y: y2,
-          isRoot: false
+          isRoot: false,
+          isSkillNode: false
         });
 
-        edges.push({ fromX: rx, fromY: ry, toX: x1, toY: y1, perkId: t1Id, fromPerkId: cls.rootPerkId, color: cls.color });
+        edges.push({ fromX: sx, fromY: sy, toX: x1, toY: y1, perkId: t1Id, fromPerkId: cls.skillPerkId, color: cls.color });
         edges.push({ fromX: x1, fromY: y1, toX: x2, toY: y2, perkId: t2Id, fromPerkId: t1Id, color: cls.color });
 
         // Outer sub-class label beyond Tier 2
-        const lx = Math.round(CX + Math.cos(ang) * (T2_DIST + 66));
-        const ly = Math.round(CY + Math.sin(ang) * (T2_DIST + 66));
+        const lx = Math.round(CX + Math.cos(ang) * (T2_DIST + 68));
+        const ly = Math.round(CY + Math.sin(ang) * (T2_DIST + 68));
         labels.push({
           x: lx,
           y: ly,
@@ -1073,7 +1094,11 @@ export class UIManager {
     const alloc = acc.allocatedPerks || {};
     const layout = this._getPerkLayout();
 
-    document.getElementById('perk-modal-points').textContent = `보유 영혼력: ✦ ${avail}`;
+    const perkBonus = computePerkBonuses(alloc);
+    const skillChancePct = Math.round(getSkillBonusChance(perkBonus) * 100);
+    const catShares = getSkillCategoryShares(['warrior', 'archer', 'rogue', 'mage'], perkBonus);
+
+    document.getElementById('perk-modal-points').textContent = `보유 영혼력: ✦ ${avail}  ·  ✨ 레벨업 스킬 등장 확률: ${skillChancePct}%`;
 
     const vp = document.getElementById('perk-tree-body');
     if (!vp) return;
@@ -1101,7 +1126,8 @@ export class UIManager {
         canUp ? 'available' : '',
         maxed ? 'maxed' : '',
         selected ? 'selected' : '',
-        n.isRoot ? 'root-node' : ''
+        n.isRoot ? 'root-node' : '',
+        n.isSkillNode ? 'skill-node' : ''
       ].filter(Boolean).join(' ');
 
       return `
@@ -1126,7 +1152,7 @@ export class UIManager {
     // Selected Perk Inspector Panel
     let inspectorHtml = `
       <div class="perk-inspector-empty">
-        <span>✦ 빈 공간을 드래그해 퍽트리를 둘러보고, 원하는 퍽을 눌러 효과를 확인하고 투자하세요.</span>
+        <span>✦ 스킬 등장 확률 <strong>${skillChancePct}%</strong> (전사 ${Math.round((catShares.warrior || 0.25) * 100)}% · 궁수 ${Math.round((catShares.archer || 0.25) * 100)}% · 도적 ${Math.round((catShares.rogue || 0.25) * 100)}% · 마법사 ${Math.round((catShares.mage || 0.25) * 100)}%) — 드래그해 이동하고 퍽을 눌러 투자하세요.</span>
       </div>
     `;
     if (this.selectedPerkId && PERKS[this.selectedPerkId]) {

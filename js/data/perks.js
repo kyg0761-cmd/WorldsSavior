@@ -12,6 +12,7 @@ export const PERK_CLASSES = [
     color: '#ef4444',
     desc: '근접 전투, 강인한 체력, 힘과 수비의 균형을 다집니다.',
     rootPerkId: 'w_root',
+    skillPerkId: 'w_skill',
     branches: [
       {
         id: 'berserker',
@@ -43,6 +44,7 @@ export const PERK_CLASSES = [
     color: '#22c55e',
     desc: '명중, 시야, 기동력과 원거리 정밀 타격을 강화합니다.',
     rootPerkId: 'a_root',
+    skillPerkId: 'a_skill',
     branches: [
       {
         id: 'sniper',
@@ -74,6 +76,7 @@ export const PERK_CLASSES = [
     color: '#f59e0b',
     desc: '회피, 기습, 은신 포착과 보물 약탈에 특화됩니다.',
     rootPerkId: 'r_root',
+    skillPerkId: 'r_skill',
     branches: [
       {
         id: 'assassin',
@@ -105,6 +108,7 @@ export const PERK_CLASSES = [
     color: '#a855f7',
     desc: '마력, MP 효율, 경험치 성장과 주문 강화를 이끕니다.',
     rootPerkId: 'm_root',
+    skillPerkId: 'm_skill',
     branches: [
       {
         id: 'archmage',
@@ -143,13 +147,26 @@ export const PERKS = {
     desc: (r) => `최대 HP +${(r || 1) * 4}% (랭크당 +4%)`,
     apply: (b, r) => { b.maxHpPct += 0.04 * r; }
   },
+  w_skill: {
+    id: 'w_skill',
+    classId: 'warrior',
+    name: '무예의 깨달음',
+    icon: '⚔️',
+    maxRank: 4,
+    requires: 'w_root',
+    desc: (r) => `레벨업 스킬 등장 확률 +${r || 1}%p · 전사 계열 스킬 우선 확률 +${(r || 1) * 2}%p (랭크당 +1%p / +2%p)`,
+    apply: (b, r) => {
+      b.skillBonusChance += 0.01 * r;
+      b.skillCategoryWeight.warrior += 0.02 * r;
+    }
+  },
   w_ber_1: {
     id: 'w_ber_1',
     classId: 'warrior',
     name: '광기의 힘',
     icon: '🪓',
     maxRank: 3,
-    requires: 'w_root',
+    requires: 'w_skill',
     desc: (r) => `스테이지 10레벨마다 힘 +${r || 1} 보너스`,
     apply: (b, r) => { b.strPer10 += r; }
   },
@@ -169,7 +186,7 @@ export const PERKS = {
     name: '신성한 체격',
     icon: '🛡️',
     maxRank: 3,
-    requires: 'w_root',
+    requires: 'w_skill',
     desc: (r) => `스테이지 10레벨마다 강인함 +${r || 1} 보너스`,
     apply: (b, r) => { b.vitPer10 += r; }
   },
@@ -189,7 +206,7 @@ export const PERKS = {
     name: '검의 호흡',
     icon: '⚔️',
     maxRank: 3,
-    requires: 'w_root',
+    requires: 'w_skill',
     desc: (r) => `공격 속도 +${(r || 1) * 3}%, 명중력 +${(r || 1) * 2}`,
     apply: (b, r) => { b.atkSpeedPct += 0.03 * r; b.accuracyFlat += 2 * r; }
   },
@@ -215,13 +232,26 @@ export const PERKS = {
     desc: (r) => `명중력 +${(r || 1) * 3}, 시야 반경 +${(r || 1) * 4}%`,
     apply: (b, r) => { b.accuracyFlat += 3 * r; b.visionPct += 0.04 * r; }
   },
+  a_skill: {
+    id: 'a_skill',
+    classId: 'archer',
+    name: '사격의 깨달음',
+    icon: '🏹',
+    maxRank: 4,
+    requires: 'a_root',
+    desc: (r) => `레벨업 스킬 등장 확률 +${r || 1}%p · 궁수 계열 스킬 우선 확률 +${(r || 1) * 2}%p (랭크당 +1%p / +2%p)`,
+    apply: (b, r) => {
+      b.skillBonusChance += 0.01 * r;
+      b.skillCategoryWeight.archer += 0.02 * r;
+    }
+  },
   a_snp_1: {
     id: 'a_snp_1',
     classId: 'archer',
     name: '정밀한 조준',
     icon: '🎯',
     maxRank: 3,
-    requires: 'a_root',
+    requires: 'a_skill',
     desc: (r) => `스테이지 10레벨마다 주의력 +${r || 1} 보너스`,
     apply: (b, r) => { b.perPer10 += r; }
   },
@@ -241,7 +271,7 @@ export const PERKS = {
     name: '야생의 발걸음',
     icon: '🌿',
     maxRank: 3,
-    requires: 'a_root',
+    requires: 'a_skill',
     desc: (r) => `이동 속도 +${(r || 1) * 3}%, 회피 쿨타임 -${(r || 1) * 4}%`,
     apply: (b, r) => { b.moveSpeedPct += 0.03 * r; b.dodgeCdReduction += 0.04 * r; }
   },
@@ -261,7 +291,7 @@ export const PERKS = {
     name: '속성 부여',
     icon: '✨',
     maxRank: 3,
-    requires: 'a_root',
+    requires: 'a_skill',
     desc: (r) => `기본 공격 시 마력의 ${(r || 1) * 8}% 추가 마법 피해`,
     apply: (b, r) => { b.bonusMagicOnHitRatio += 0.08 * r; }
   },
@@ -287,13 +317,26 @@ export const PERKS = {
     desc: (r) => `회피력 +${(r || 1) * 2}, 이동 속도 +${(r || 1) * 2}%`,
     apply: (b, r) => { b.evasionFlat += 2 * r; b.moveSpeedPct += 0.02 * r; }
   },
+  r_skill: {
+    id: 'r_skill',
+    classId: 'rogue',
+    name: '기습의 깨달음',
+    icon: '🗡️',
+    maxRank: 4,
+    requires: 'r_root',
+    desc: (r) => `레벨업 스킬 등장 확률 +${r || 1}%p · 도적 계열 스킬 우선 확률 +${(r || 1) * 2}%p (랭크당 +1%p / +2%p)`,
+    apply: (b, r) => {
+      b.skillBonusChance += 0.01 * r;
+      b.skillCategoryWeight.rogue += 0.02 * r;
+    }
+  },
   r_asn_1: {
     id: 'r_asn_1',
     classId: 'rogue',
     name: '그림자 감각',
     icon: '🌑',
     maxRank: 3,
-    requires: 'r_root',
+    requires: 'r_skill',
     desc: (r) => `은신 포착 거리 +${(r || 1) * 15}%, 치명타 확률 +${(r || 1) * 2}%`,
     apply: (b, r) => { b.stealthDetectPct += 0.15 * r; b.critChanceFlat += 2 * r; }
   },
@@ -313,7 +356,7 @@ export const PERKS = {
     name: '황금빛 눈썰미',
     icon: '🪙',
     maxRank: 3,
-    requires: 'r_root',
+    requires: 'r_skill',
     desc: (r) => `처치·상자 골드 획득량 +${(r || 1) * 6}%`,
     apply: (b, r) => { b.goldGainPct += 0.06 * r; }
   },
@@ -333,7 +376,7 @@ export const PERKS = {
     name: '유연한 몸놀림',
     icon: '🌀',
     maxRank: 3,
-    requires: 'r_root',
+    requires: 'r_skill',
     desc: (r) => `스테이지 10레벨마다 민첩성 +${r || 1} 보너스`,
     apply: (b, r) => { b.agiPer10 += r; }
   },
@@ -359,13 +402,26 @@ export const PERKS = {
     desc: (r) => `최대 MP +${(r || 1) * 6}%, MP 자연 회복 +${(r || 1) * 8}%`,
     apply: (b, r) => { b.maxMpPct += 0.06 * r; b.mpRegenPct += 0.08 * r; }
   },
+  m_skill: {
+    id: 'm_skill',
+    classId: 'mage',
+    name: '비전의 깨달음',
+    icon: '📜',
+    maxRank: 4,
+    requires: 'm_root',
+    desc: (r) => `레벨업 스킬 등장 확률 +${r || 1}%p · 마법사 계열 스킬 우선 확률 +${(r || 1) * 2}%p (랭크당 +1%p / +2%p)`,
+    apply: (b, r) => {
+      b.skillBonusChance += 0.01 * r;
+      b.skillCategoryWeight.mage += 0.02 * r;
+    }
+  },
   m_arm_1: {
     id: 'm_arm_1',
     classId: 'mage',
     name: '비전의 지혜',
     icon: '🌟',
     maxRank: 3,
-    requires: 'm_root',
+    requires: 'm_skill',
     desc: (r) => `스테이지 10레벨마다 마력 +${r || 1} 보너스`,
     apply: (b, r) => { b.magPer10 += r; }
   },
@@ -385,7 +441,7 @@ export const PERKS = {
     name: '깨달음의 서',
     icon: '📖',
     maxRank: 3,
-    requires: 'm_root',
+    requires: 'm_skill',
     desc: (r) => `스테이지 경험치 획득량 +${(r || 1) * 5}%`,
     apply: (b, r) => { b.stageExpPct += 0.05 * r; }
   },
@@ -405,7 +461,7 @@ export const PERKS = {
     name: '마력 갑주',
     icon: '💠',
     maxRank: 3,
-    requires: 'm_root',
+    requires: 'm_skill',
     desc: (r) => `마력의 ${(r || 1) * 15}%만큼 최대 HP 증가, 방어력 +${r || 1}`,
     apply: (b, r) => { b.magToHpRatio += 0.15 * r; b.defenseFlat += r; }
   },

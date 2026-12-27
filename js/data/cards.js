@@ -1,7 +1,41 @@
 import { STAT_KEYS, STAT_META } from './stats.js';
 import { ALL_SKILL_IDS, SKILLS, WEAPON_REQ_LABELS, isSkillUnlocked, getSkillReqLabel } from './skills.js';
 
-export const BASE_SKILL_BONUS_CHANCE = 0.35;
+export const BASE_SKILL_BONUS_CHANCE = 0.04;
+
+/**
+ * Total probability that a level-up triggers a Bonus Skill Card draft.
+ * Base 4% + up to +16% from all 4 class skill-discovery perks (4 x 4 ranks x +1%p) = 20% max.
+ */
+export function getSkillBonusChance(perkBonus = null) {
+  const extra = (perkBonus && perkBonus.skillBonusChance) || 0;
+  return Math.min(0.95, Math.max(0, BASE_SKILL_BONUS_CHANCE + extra));
+}
+
+/**
+ * Computes normalized category selection probabilities across active skill categories.
+ * Each rank in a class's skill-discovery perk adds +2%p priority to that class relative to baseline;
+ * equal investment across all 4 classes cancels out cleanly to uniform 25% each.
+ */
+export function getSkillCategoryShares(activeCats, perkBonus = null) {
+  const n = activeCats.length;
+  if (n <= 0) return {};
+  if (n === 1) return { [activeCats[0]]: 1 };
+
+  const catWeights = (perkBonus && perkBonus.skillCategoryWeight) || {};
+  const raw = activeCats.map((c) => catWeights[c] || 0);
+  const avg = raw.reduce((a, b) => a + b, 0) / n;
+  const scale = n / (n - 1);
+  const base = 1 / n;
+
+  const shares = activeCats.map((c, idx) => Math.max(0.02, base + scale * (raw[idx] - avg)));
+  const total = shares.reduce((a, b) => a + b, 0);
+  const out = {};
+  activeCats.forEach((c, idx) => {
+    out[c] = shares[idx] / total;
+  });
+  return out;
+}
 
 const SKILL_PRIMARY_STAT = {
   guard_block: 'vit',
@@ -122,36 +156,58 @@ export function rollStatCards() {
 /**
  * Lucky Bonus Round: rolls 3 distinct Skill Learn/Upgrade Cards!
  * Strictly enforces Tech-Tree prerequisites (isSkillUnlocked),
- * and supports per-category weight bonuses from future Soul Power perks.
+ * and uses two-step category-first weighting so each class skill perk (+2%p/rank)
+ * shifts that class's appearance share cleanly and cancels out when all 4 trees are equal.
  */
 export function rollSkillCards(player, perkBonus = null) {
-  const catWeights = (perkBonus && perkBonus.skillCategoryWeight) || {};
   const learned = player.learnedSkills || [];
   const playerLevel = player.level || 1;
   const available = ALL_SKILL_IDS.filter((sid) => isSkillUnlocked(sid, learned, playerLevel));
   const picked = [];
 
   while (picked.length < 3 && available.length > 0) {
-    const weights = available.map((sid) => {
-      const sk = SKILLS[sid];
-      const isNewHigherTier = sk.tier >= 2 && !learned.includes(sid);
-      // Newly unlocked higher-tier skills get a rewarding appearance boost so players can finish tech trees!
-      const tierBoost = isNewHigherTier ? 1.55 + (sk.tier - 2) * 0.45 : 1.0;
-      const base = (1.0 + (catWeights[sk.category] || 0)) * tierBoost;
-      return Math.max(0.1, base);
-    });
-    const totalW = weights.reduce((a, b) => a + b, 0);
-    let r = Math.random() * totalW;
-    let chosenIdx = 0;
-    for (let i = 0; i < available.length; i++) {
-      r -= weights[i];
-      if (r <= 0) {
-        chosenIdx = i;
+    // 1. Group remaining unlocked skills by class category
+    const byCat = {};
+    for (const sid of available) {
+      const cat = SKILLS[sid].category || 'warrior';
+      if (!byCat[cat]) byCat[cat] = [];
+      byCat[cat].push(sid);
+    }
+    const activeCats = Object.keys(byCat);
+    const shares = getSkillCategoryShares(activeCats, perkBonus);
+
+    // 2. Pick a category according to perk-adjusted shares
+    let rc = Math.random();
+    let chosenCat = activeCats[0];
+    for (const c of activeCats) {
+      rc -= shares[c];
+      if (rc <= 0) {
+        chosenCat = c;
         break;
       }
     }
-    const sid = available.splice(chosenIdx, 1)[0];
-    picked.push(buildSkillCard(sid, player));
+
+    // 3. Pick 1 skill inside chosenCat (higher unlocked tiers get a slight discovery boost)
+    const catPool = byCat[chosenCat];
+    const weights = catPool.map((sid) => {
+      const sk = SKILLS[sid];
+      const isNewHigherTier = sk.tier >= 2 && !learned.includes(sid);
+      return isNewHigherTier ? 1.55 + (sk.tier - 2) * 0.45 : 1.0;
+    });
+    const totalW = weights.reduce((a, b) => a + b, 0);
+    let r = Math.random() * totalW;
+    let chosenSid = catPool[0];
+    for (let i = 0; i < catPool.length; i++) {
+      r -= weights[i];
+      if (r <= 0) {
+        chosenSid = catPool[i];
+        break;
+      }
+    }
+
+    const removeIdx = available.indexOf(chosenSid);
+    if (removeIdx !== -1) available.splice(removeIdx, 1);
+    picked.push(buildSkillCard(chosenSid, player));
   }
   return picked;
 }
