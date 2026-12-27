@@ -1,4 +1,4 @@
-const CACHE_NAME = 'worlds-savior-v1.1.35';
+const CACHE_NAME = 'worlds-savior-v1.1.36';
 
 const CORE_ASSETS = [
   './',

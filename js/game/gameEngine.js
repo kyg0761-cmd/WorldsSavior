@@ -2183,14 +2183,14 @@ export class GameEngine {
         this.audio.play('swing');
         const dmg = Math.round(this.derived.physAtk * sk.scale * skillMult);
         this.slashes.push({ x: p.x, y: p.y, angle, range: sk.range, arc: sk.arc, color: '#f97316', timer: 0.24, maxTimer: 0.24 });
-        this._meleeHitCheck(p.x, p.y, angle, sk.range, sk.arc, dmg, 'phys', false, 18);
+        this._meleeHitCheck(p.x, p.y, angle, sk.range, sk.arc, dmg, 'phys', false, 18, false, sk.maxTargets || 3);
         break;
       }
       case 'whirlwind': {
         this.audio.play('swing');
         const dmg = Math.round(this.derived.physAtk * sk.scale * skillMult);
         this.slashes.push({ x: p.x, y: p.y, angle: 0, range: sk.range, arc: Math.PI * 2, color: '#38bdf8', timer: 0.28, maxTimer: 0.28 });
-        this._meleeHitCheck(p.x, p.y, 0, sk.range, Math.PI * 2, dmg, 'phys', false, 30);
+        this._meleeHitCheck(p.x, p.y, 0, sk.range, Math.PI * 2, dmg, 'phys', false, 30, false, sk.maxTargets || 4);
         break;
       }
       case 'guard_shout': {
@@ -2565,7 +2565,7 @@ export class GameEngine {
     }
   }
 
-  _meleeHitCheck(ox, oy, angle, range, arc, baseDamage, dmgType, isBasic = false, knockback = 10, singleTarget = false) {
+  _meleeHitCheck(ox, oy, angle, range, arc, baseDamage, dmgType, isBasic = false, knockback = 10, singleTarget = false, maxTargets = Infinity) {
     const bonusMagic = isBasic ? Math.round(this.derived.totalStats.mag * (this.perkBonus.bonusMagicOnHitRatio || 0)) : 0;
 
     if (singleTarget) {
@@ -2609,18 +2609,27 @@ export class GameEngine {
       return;
     }
 
+    const hits = [];
     for (const e of this.world.enemies) {
       if (e.dead) continue;
       const dx = e.x - ox;
       const dy = e.y - oy;
-      if (Math.hypot(dx, dy) > range + e.radius) continue;
+      const dist = Math.hypot(dx, dy);
+      if (dist > range + e.radius) continue;
       if (arc < Math.PI * 1.99) {
         let diff = Math.atan2(dy, dx) - angle;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         if (Math.abs(diff) > arc * 0.55) continue;
       }
-      this._damageEnemy(e, baseDamage, dmgType, isBasic, bonusMagic, knockback, true);
+      hits.push({ e, dist });
+    }
+    if (Number.isFinite(maxTargets) && hits.length > maxTargets) {
+      hits.sort((a, b) => a.dist - b.dist);
+      hits.length = maxTargets;
+    }
+    for (const h of hits) {
+      this._damageEnemy(h.e, baseDamage, dmgType, isBasic, bonusMagic, knockback, true);
     }
 
     // Also hit destructible Goblin Camp Totems!
@@ -3041,16 +3050,10 @@ export class GameEngine {
       if (riposteLv > 0) p.buffs.riposte = 3.0;
 
       if (parryLv > 0) {
-        // 2단계 패시브 패링 성공: 맑은 금속음 + 반격 충격파!
+        // 2단계 패시브 패링 성공: 순수 회피 방어 (반격 피해 없음)
         this.audio.play('crit');
         this.addFloatingText(p.x, p.y - 22, riposteLv > 0 ? '🤺 패링! ⚡응수!' : '🤺 패링!', '#facc15');
-        for (let i = 0; i < 10; i++) this.spawnParticle(p.x, p.y, i % 2 === 0 ? '#facc15' : '#38bdf8', 3.5, 0.35);
-        const parryDmg = Math.max(2, Math.round(this.derived.physAtk * (0.5 + (parryLv - 1) * 0.2)));
-        for (const en of this.world.enemies) {
-          if (!en.dead && Math.hypot(en.x - p.x, en.y - p.y) <= 2.2 * PIXELS_PER_METER + en.radius) {
-            this._damageEnemy(en, parryDmg, 'phys', false, 0, 14, true);
-          }
-        }
+        for (let i = 0; i < 8; i++) this.spawnParticle(p.x, p.y, i % 2 === 0 ? '#facc15' : '#38bdf8', 3.2, 0.32);
       } else if (p.buffs.deflectStance > 0) {
         // 1단계 흘리기 태세 회피 성공: 주변 적에게 역습!
         this.audio.play('hit');

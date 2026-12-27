@@ -95,7 +95,7 @@ export const SKILLS = {
     requires: 'deflect_stance',
     style: '방어/반격',
     category: 'warrior',
-    desc: '[패시브] 손놀림에 비례해 회피력(손놀림×0.8+)이 상승하며, 패링 회피 성공 시 피해를 막고 주변 적에게 반격 충격을 줍니다.'
+    desc: '[패시브] 손놀림에 비례해 회피력(손놀림×0.8+)이 상승합니다.'
   },
   riposte_passive: {
     id: 'riposte_passive',
@@ -145,7 +145,8 @@ export const SKILLS = {
     range: 72,
     arc: Math.PI * 0.85,
     scale: 1.75,
-    desc: '[검 전용] 전방 넓은 부채꼴을 힘껏 베어 여러 적에게 강력한 물리 피해를 입힙니다.'
+    maxTargets: 3,
+    desc: '[검 전용] 전방 넓은 부채꼴을 힘껏 베어 최대 3마리의 적에게 강력한 물리 피해를 입힙니다.'
   },
   keen_edge: {
     id: 'keen_edge',
@@ -174,7 +175,8 @@ export const SKILLS = {
     cooldown: 5.0,
     range: 82,
     scale: 1.55,
-    desc: '[검 전용] 주변 모든 적을 360도로 강하게 베어 넘깁니다.'
+    maxTargets: 4,
+    desc: '[검 전용] 주변의 가까운 적 최대 4마리를 360도로 강하게 베어 넘깁니다.'
   },
   aura_blade: {
     id: 'aura_blade',
