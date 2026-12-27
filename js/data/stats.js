@@ -26,7 +26,7 @@ export const STAT_META = {
     short: '민첩',
     icon: '💨',
     color: '#22c55e',
-    desc: '이동 속도와 회피력을 높입니다.'
+    desc: '회피력을 높입니다. (이동 속도는 민첩성 계열 스킬/패시브로 증가)'
   },
   mag: {
     key: 'mag',
@@ -195,6 +195,9 @@ export function computeDerivedStats(player, perkBonus) {
   const riposteLv = getPassiveLv('riposte_passive');
   const eagleLv = getPassiveLv('eagle_focus');
   const fleetLv = getPassiveLv('fleet_foot');
+  const windWalkerLv = getPassiveLv('wind_walker');
+  const sprintLv = getPassiveLv('sprint_step');
+  const smokeLv = getPassiveLv('smoke_step');
   const manaResLv = getPassiveLv('mana_resonance');
 
   const isSwordLike = weaponType === 'sword' || weaponType === 'greatsword';
@@ -247,21 +250,32 @@ export function computeDerivedStats(player, perkBonus) {
   // Unit Accuracy Rating (명중력) & Evasion Rating (회피력)
   const accuracy = 10 + total.dex * 0.6 + total.per * 1.4 + (perkBonus.accuracyFlat || 0);
 
-  let moveSpeed = (96 + total.agi * 3.4) * (1 + (perkBonus.moveSpeedPct || 0));
+  // Base movement speed no longer scales from AGI directly;
+  // Agility-tree skills & passives (질주, 가벼운 발놀림, 연막 스텝, 질풍 보법) grant AGI-scaled speed!
+  let moveSpeed = 113 * (1 + (perkBonus.moveSpeedPct || 0));
   if (fleetLv > 0) {
-    moveSpeed *= 1 + (0.08 + (fleetLv - 1) * 0.04);
+    moveSpeed *= 1 + (0.08 + (fleetLv - 1) * 0.04) + total.agi * (0.006 + (fleetLv - 1) * 0.002);
+  }
+  if (windWalkerLv > 0) {
+    moveSpeed *= 1 + (0.12 + (windWalkerLv - 1) * 0.05) + total.agi * (0.008 + (windWalkerLv - 1) * 0.0025);
+  }
+  if (buffs.sprintStep > 0) {
+    moveSpeed *= 1 + (0.18 + (Math.max(1, sprintLv) - 1) * 0.04) + total.agi * 0.008;
+  }
+  if (buffs.smokeStep > 0) {
+    moveSpeed *= 1 + (0.24 + (Math.max(1, smokeLv) - 1) * 0.05) + total.agi * 0.009;
+  }
+  if (buffs.windHaste > 0 && windWalkerLv > 0) {
+    moveSpeed *= 1.15;
   }
   if (buffs.killHaste > 0 && perkBonus.killSpeedPct > 0) {
     moveSpeed *= 1 + perkBonus.killSpeedPct;
-  }
-  if (buffs.smokeStep > 0) {
-    moveSpeed *= 1.32;
   }
   moveSpeed = Math.min(290, moveSpeed);
 
   const parryBonus = parryLv > 0 ? total.dex * (0.8 + (parryLv - 1) * 0.35) : 0;
   const fleetEvade = fleetLv > 0 ? total.agi * (0.5 + (fleetLv - 1) * 0.25) : 0;
-  const smokeEvade = buffs.smokeStep > 0 ? 18 : 0;
+  const smokeEvade = buffs.smokeStep > 0 ? 18 + total.agi * 0.5 : 0;
   const deflectEvade = buffs.deflectStance > 0 ? 12 + total.dex * 1.0 : 0;
   const evasion = 5 + total.agi * 1.2 + total.per * 0.6 + eqEva + parryBonus + fleetEvade + smokeEvade + deflectEvade + (perkBonus.evasionFlat || 0);
 

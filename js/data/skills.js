@@ -270,7 +270,7 @@ export const SKILLS = {
   },
 
   // =========================================================================
-  // 4. ROGUE / MOBILITY LINE (긴급 구르기 -> 가벼운 발놀림 / 그림자 돌진 / 연막 스텝)
+  // 4. ROGUE / MOBILITY LINE (긴급 구르기 / 질주 -> 가벼운 발놀림 -> 질풍 보법, 그림자 돌진, 연막 스텝)
   // =========================================================================
   dodge_roll: {
     id: 'dodge_roll',
@@ -285,6 +285,21 @@ export const SKILLS = {
     mpCost: 0,
     cooldown: 2.2,
     desc: '이동 방향으로 재빠르게 굴러 적의 공격을 무적으로 회피합니다.'
+  },
+  sprint_step: {
+    id: 'sprint_step',
+    name: '질주',
+    icon: '🏃',
+    kind: 'active',
+    tier: 1,
+    requires: null,
+    style: '도적/기동풍',
+    category: 'rogue',
+    damageType: 'buff',
+    mpCost: 0,
+    cooldown: 8.0,
+    duration: 4.5,
+    desc: '4.5초간 민첩성에 비례해 이동 속도가 [18% + 민첩×0.8%](레벨당 +4%) 상승합니다.'
   },
   venom_daggers: {
     id: 'venom_daggers',
@@ -309,10 +324,10 @@ export const SKILLS = {
     icon: '👣',
     kind: 'passive',
     tier: 2,
-    requires: 'dodge_roll',
+    requires: ['dodge_roll', 'sprint_step'],
     style: '도적/기동풍',
     category: 'rogue',
-    desc: '[패시브] 이동 속도가 +8%(레벨당 +4%) 상승하고, 민첩성에 비례해 회피력(민첩×0.5+)이 증가합니다.'
+    desc: '[패시브] 민첩성에 비례해 상시 이동 속도가 [8% + 민첩×0.6%](레벨당 +4% + 민첩×0.2%) 상승하고, 회피력(민첩×0.5+)이 증가합니다.'
   },
   shadow_dash: {
     id: 'shadow_dash',
@@ -336,14 +351,25 @@ export const SKILLS = {
     icon: '🌫️',
     kind: 'active',
     tier: 2,
-    requires: 'dodge_roll',
+    requires: ['dodge_roll', 'sprint_step'],
     style: '도적풍',
     category: 'rogue',
     damageType: 'buff',
     mpCost: 0,
     cooldown: 8.5,
     duration: 4.5,
-    desc: '4.5초간 이동 속도와 회피력이 대폭 상승합니다.'
+    desc: '4.5초간 민첩성에 비례해 이동 속도가 [24% + 민첩×0.9%](레벨당 +5%) 상승하고 회피력이 [18 + 민첩×0.5] 대폭 증가합니다.'
+  },
+  wind_walker: {
+    id: 'wind_walker',
+    name: '질풍 보법',
+    icon: '🍃',
+    kind: 'passive',
+    tier: 3,
+    requires: 'fleet_foot',
+    style: '상급 기동술',
+    category: 'rogue',
+    desc: '[패시브] 민첩성에 비례해 상시 이동 속도가 추가로 [12% + 민첩×0.8%](레벨당 +5% + 민첩×0.25%) 상승하며, 회피 성공 시 3초간 이동 속도가 15% 더 빨라집니다.'
   },
 
   // =========================================================================
@@ -536,11 +562,12 @@ export const SKILL_TREE_GROUPS = [
     id: 'rogue',
     title: '💨 도적 / 기동 계열',
     color: '#94a3b8',
-    subtitle: '구르기 회피 · 민첩성 기동 & 독 단검',
+    subtitle: '질주 · 민첩 비례 이동속도 패시브 · 구르기 회피 & 독 단검',
     paths: [
-      ['dodge_roll', 'fleet_foot'],
+      ['sprint_step', 'fleet_foot', 'wind_walker'],
+      ['dodge_roll', 'fleet_foot', 'wind_walker'],
+      ['sprint_step', 'smoke_step'],
       ['dodge_roll', 'shadow_dash'],
-      ['dodge_roll', 'smoke_step'],
       ['venom_daggers']
     ]
   },

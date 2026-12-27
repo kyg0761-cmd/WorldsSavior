@@ -133,7 +133,9 @@ export class GameEngine {
         deflectStance: 0,
         guardShout: 0,
         hawkEye: 0,
+        sprintStep: 0,
         smokeStep: 0,
+        windHaste: 0,
         counterAtk: 0,
         riposte: 0,
         shadowHaste: 0,
@@ -247,6 +249,8 @@ export class GameEngine {
     if (typeof this.player.buffs.guardAngle !== 'number') this.player.buffs.guardAngle = 0;
     if (typeof this.player.buffs.deflectStance !== 'number') this.player.buffs.deflectStance = 0;
     if (typeof this.player.buffs.riposte !== 'number') this.player.buffs.riposte = 0;
+    if (typeof this.player.buffs.sprintStep !== 'number') this.player.buffs.sprintStep = 0;
+    if (typeof this.player.buffs.windHaste !== 'number') this.player.buffs.windHaste = 0;
     if (!isPositionWalkable(this.world, this.player.x, this.player.y, this.player.radius * 0.7)) {
       this.player.x = this.world.campPos.x;
       this.player.y = this.world.campPos.y;
@@ -430,7 +434,7 @@ export class GameEngine {
     for (let i = 0; i < 5; i++) {
       p.skillCooldowns[i] = Math.max(0, (p.skillCooldowns[i] || 0) - dt);
     }
-    for (const key of ['guardBlock', 'deflectStance', 'guardShout', 'hawkEye', 'smokeStep', 'counterAtk', 'riposte', 'shadowHaste', 'killHaste']) {
+    for (const key of ['guardBlock', 'deflectStance', 'guardShout', 'hawkEye', 'sprintStep', 'smokeStep', 'windHaste', 'counterAtk', 'riposte', 'shadowHaste', 'killHaste']) {
       if (p.buffs[key] > 0) p.buffs[key] = Math.max(0, p.buffs[key] - dt);
     }
 
@@ -1948,6 +1952,7 @@ export class GameEngine {
       case 'deflect_stance': return p.buffs.deflectStance <= 0;
       case 'guard_shout': return p.hp < p.maxHp * 0.85 || Boolean(this._findClosestTargetInRange(130, true));
       case 'hawk_eye': return p.buffs.hawkEye <= 0;
+      case 'sprint_step': return p.buffs.sprintStep <= 0;
       case 'smoke_step': return p.buffs.smokeStep <= 0;
       case 'dodge_roll': return Boolean(this._findClosestTargetInRange(68, true));
       default: return true;
@@ -2274,9 +2279,16 @@ export class GameEngine {
         });
         break;
       }
+      case 'sprint_step': {
+        this.audio.play('dodge');
+        p.buffs.sprintStep = sk.duration + (skLv - 1) * 0.5;
+        this.addFloatingText(p.x, p.y - 24, '🏃 질주!', '#4ade80');
+        for (let i = 0; i < 10; i++) this.spawnParticle(p.x, p.y, '#4ade80', 4, 0.35);
+        break;
+      }
       case 'smoke_step': {
         this.audio.play('dodge');
-        p.buffs.smokeStep = sk.duration;
+        p.buffs.smokeStep = sk.duration + (skLv - 1) * 0.4;
         this.addFloatingText(p.x, p.y - 24, '💨 연막 스텝!', '#cbd5e1');
         for (let i = 0; i < 12; i++) this.spawnParticle(p.x, p.y, '#94a3b8', 5, 0.45);
         break;
@@ -3046,8 +3058,10 @@ export class GameEngine {
     if (Math.random() * 100 >= hitChance) {
       const parryLv = (p.skillLevels && p.skillLevels.parry_passive) || (p.learnedSkills.includes('parry_passive') ? 1 : 0);
       const riposteLv = (p.skillLevels && p.skillLevels.riposte_passive) || (p.learnedSkills.includes('riposte_passive') ? 1 : 0);
+      const windWalkerLv = (p.skillLevels && p.skillLevels.wind_walker) || (p.learnedSkills.includes('wind_walker') ? 1 : 0);
       if (this.perkBonus.counterPhysPct > 0) p.buffs.counterAtk = 3.0;
       if (riposteLv > 0) p.buffs.riposte = 3.0;
+      if (windWalkerLv > 0) p.buffs.windHaste = 3.0;
 
       if (parryLv > 0) {
         // 2단계 패시브 패링 성공: 순수 회피 방어 (반격 피해 없음)
