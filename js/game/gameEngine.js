@@ -2808,11 +2808,12 @@ export class GameEngine {
       isCrit ? '#facc15' : dmgType === 'mag' ? '#c084fc' : '#ffffff'
     );
 
-    // Base knockback + 4th-tier Passive Knockback (applies to ALL basic melee & melee skills!)
-    // Formula: [Attacker STR - Target (STR + VIT)] -> extra pushback distance!
+    // Knockback is disabled by default on all attacks!
+    // ONLY triggers on basic melee & melee attack skills when the player has learned the 4th-tier Passive Knockback skill:
+    // Formula: [Attacker STR - Target (STR + VIT)] -> pushback distance!
     const p = this.player;
     const ang = Math.atan2(e.y - p.y, e.x - p.x);
-    let totalKb = (!e.isBoss && !e.attackWindup) ? knockback : 0;
+    let totalKb = 0;
 
     if (isMelee) {
       const kbLv = (p.skillLevels && p.skillLevels.knockback_passive) || (p.learnedSkills.includes('knockback_passive') ? 1 : 0);
@@ -2822,9 +2823,8 @@ export class GameEngine {
         const strDiff = myStr - (tStats.str + tStats.vit);
         if (strDiff > 0) {
           const rawExtra = Math.min(140, strDiff * (3.2 + (kbLv - 1) * 0.8));
-          const extraKb = e.isBoss ? rawExtra * 0.35 : rawExtra;
-          totalKb += extraKb;
-          if (extraKb >= 22) {
+          totalKb = e.isBoss ? rawExtra * 0.35 : rawExtra;
+          if (totalKb >= 22) {
             this.addFloatingText(e.x, e.y - e.radius - 20, '💨 넉백!', '#38bdf8');
             for (let k = 0; k < 6; k++) this.spawnParticle(e.x, e.y, '#cbd5e1', 3.5, 0.3);
           }

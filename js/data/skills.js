@@ -174,7 +174,7 @@ export const SKILLS = {
     cooldown: 5.0,
     range: 82,
     scale: 1.55,
-    desc: '[검 전용] 주변 모든 적을 360도로 베며 밀쳐냅니다.'
+    desc: '[검 전용] 주변 모든 적을 360도로 강하게 베어 넘깁니다.'
   },
   aura_blade: {
     id: 'aura_blade',
