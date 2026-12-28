@@ -133,6 +133,9 @@ export class GameEngine {
         deflectStance: 0,
         guardShout: 0,
         hawkEye: 0,
+        weakpointFocus: 0,
+        purifyVigor: 0,
+        undyingCd: 0,
         sprintStep: 0,
         smokeStep: 0,
         windHaste: 0,
@@ -141,6 +144,12 @@ export class GameEngine {
         shadowHaste: 0,
         killHaste: 0,
         spellblade: false
+      },
+      debuffs: {
+        slowTimer: 0,
+        poisonTimer: 0,
+        poisonDps: 0,
+        poisonAccum: 0
       }
     };
 
@@ -273,6 +282,12 @@ export class GameEngine {
     if (typeof this.player.buffs.riposte !== 'number') this.player.buffs.riposte = 0;
     if (typeof this.player.buffs.sprintStep !== 'number') this.player.buffs.sprintStep = 0;
     if (typeof this.player.buffs.windHaste !== 'number') this.player.buffs.windHaste = 0;
+    if (typeof this.player.buffs.weakpointFocus !== 'number') this.player.buffs.weakpointFocus = 0;
+    if (typeof this.player.buffs.purifyVigor !== 'number') this.player.buffs.purifyVigor = 0;
+    if (typeof this.player.buffs.undyingCd !== 'number') this.player.buffs.undyingCd = 0;
+    if (!this.player.debuffs) {
+      this.player.debuffs = { slowTimer: 0, poisonTimer: 0, poisonDps: 0, poisonAccum: 0 };
+    }
     if (!isPositionWalkable(this.world, this.player.x, this.player.y, this.player.radius * 0.7)) {
       this.player.x = this.world.campPos.x;
       this.player.y = this.world.campPos.y;
@@ -456,8 +471,23 @@ export class GameEngine {
     for (let i = 0; i < 5; i++) {
       p.skillCooldowns[i] = Math.max(0, (p.skillCooldowns[i] || 0) - dt);
     }
-    for (const key of ['guardBlock', 'deflectStance', 'guardShout', 'hawkEye', 'sprintStep', 'smokeStep', 'windHaste', 'counterAtk', 'riposte', 'shadowHaste', 'killHaste']) {
+    for (const key of ['guardBlock', 'deflectStance', 'guardShout', 'hawkEye', 'weakpointFocus', 'purifyVigor', 'undyingCd', 'sprintStep', 'smokeStep', 'windHaste', 'counterAtk', 'riposte', 'shadowHaste', 'killHaste']) {
       if (p.buffs[key] > 0) p.buffs[key] = Math.max(0, p.buffs[key] - dt);
+    }
+
+    // Tick player debuffs (reduced by 강인함 / 강철 체질 / 정화의 포효 debuffResist!)
+    if (!p.debuffs) p.debuffs = { slowTimer: 0, poisonTimer: 0, poisonDps: 0, poisonAccum: 0 };
+    if (p.debuffs.slowTimer > 0) p.debuffs.slowTimer = Math.max(0, p.debuffs.slowTimer - dt);
+    if (p.debuffs.poisonTimer > 0) {
+      p.debuffs.poisonTimer = Math.max(0, p.debuffs.poisonTimer - dt);
+      p.debuffs.poisonAccum = (p.debuffs.poisonAccum || 0) + dt;
+      if (p.debuffs.poisonAccum >= 0.8) {
+        p.debuffs.poisonAccum = 0;
+        const resist = this.derived.debuffResist || 0;
+        const pdmg = Math.max(1, Math.round((p.debuffs.poisonDps || 3) * (1 - resist)));
+        p.hp = Math.max(1, p.hp - pdmg);
+        this.addFloatingText(p.x, p.y - 22, `독 -${pdmg}`, '#84cc16');
+      }
     }
 
     // Slowly rotate active Guard barrier toward the nearest enemy (capped turn rate so fast/dashing enemies can flank!)
@@ -489,6 +519,10 @@ export class GameEngine {
       if (!p.channelBeam && !p.grappleState) {
         p.mp = Math.min(p.maxMp, p.mp + p.maxMp * safeMpRate * dt);
       }
+    } else if (this.derived.outdoorHpRegen > 0 && p.hp > 0 && p.hp < p.maxHp) {
+      // Outdoor HP regen is ONLY active when 재생의 숨결 (vital_regen) is learned!
+      const lowHpMult = (this.derived.giantBloodLv > 0 && p.hp <= p.maxHp * 0.4) ? 2.0 : 1.0;
+      p.hp = Math.min(p.maxHp, p.hp + this.derived.outdoorHpRegen * lowHpMult * dt);
     }
 
     // Check if player is walking on a Road or inside a Village/Kingdom (+25% movement speed!)
@@ -496,7 +530,8 @@ export class GameEngine {
     const curTy = Math.max(0, Math.min(this.world.height - 1, Math.floor(p.y / TILE_SIZE)));
     const curTile = this.world.tiles[curTy * this.world.width + curTx];
     const onFastGround = curTile === TILE.PATH || curTile === TILE.CAMP || (curZoneNow && (curZoneNow.id === 'village' || curZoneNow.id === 'camp'));
-    const roadMult = onFastGround ? 1.25 : 1.0;
+    const slowMult = (p.debuffs && p.debuffs.slowTimer > 0) ? (1 - 0.35 * (1 - (this.derived.debuffResist || 0))) : 1.0;
+    const roadMult = (onFastGround ? 1.25 : 1.0) * slowMult;
 
     // Movement (or learned Dodge Roll dash)
     const mv = input.getMoveVector();
@@ -1890,7 +1925,7 @@ export class GameEngine {
     }
     if (p.hp >= p.maxHp && p.mp >= p.maxMp) return;
     p.potions -= 1;
-    const healHp = Math.round(p.maxHp * 0.55 * (1 + (this.perkBonus.potionHealPct || 0)));
+    const healHp = Math.round(p.maxHp * 0.55 * (this.derived.potionHealMult || (1 + (this.perkBonus.potionHealPct || 0))));
     const healMp = Math.round(p.maxMp * 0.35);
     p.hp = Math.min(p.maxHp, p.hp + healHp);
     p.mp = Math.min(p.maxMp, p.mp + healMp);
@@ -1984,6 +2019,8 @@ export class GameEngine {
       case 'deflect_stance': return p.buffs.deflectStance <= 0;
       case 'guard_shout': return p.hp < p.maxHp * 0.85 || Boolean(this._findClosestTargetInRange(130, true));
       case 'hawk_eye': return p.buffs.hawkEye <= 0;
+      case 'weakpoint_focus': return p.buffs.weakpointFocus <= 0;
+      case 'purify_vigor': return p.hp < p.maxHp * 0.85 || Boolean(p.debuffs && (p.debuffs.slowTimer > 0 || p.debuffs.poisonTimer > 0));
       case 'sprint_step': return p.buffs.sprintStep <= 0;
       case 'smoke_step': return p.buffs.smokeStep <= 0;
       case 'dodge_roll': return Boolean(this._findClosestTargetInRange(68, true));
@@ -2316,6 +2353,26 @@ export class GameEngine {
         p.buffs.sprintStep = sk.duration + (skLv - 1) * 0.5;
         this.addFloatingText(p.x, p.y - 24, '🏃 질주!', '#4ade80');
         for (let i = 0; i < 10; i++) this.spawnParticle(p.x, p.y, '#4ade80', 4, 0.35);
+        break;
+      }
+      case 'weakpoint_focus': {
+        this.audio.play('perk');
+        p.buffs.weakpointFocus = sk.duration + (skLv - 1) * 0.5;
+        this.addFloatingText(p.x, p.y - 24, '⚡ 약점 집중!', '#fbbf24');
+        for (let i = 0; i < 10; i++) this.spawnParticle(p.x, p.y, '#fbbf24', 3.5, 0.35);
+        break;
+      }
+      case 'purify_vigor': {
+        this.audio.play('potion');
+        if (!p.debuffs) p.debuffs = { slowTimer: 0, poisonTimer: 0, poisonDps: 0, poisonAccum: 0 };
+        p.debuffs.slowTimer = 0;
+        p.debuffs.poisonTimer = 0;
+        p.debuffs.poisonAccum = 0;
+        p.buffs.purifyVigor = sk.duration;
+        const healAmt = Math.round(10 + this.derived.totalStats.vit * (1.2 + (skLv - 1) * 0.4));
+        p.hp = Math.min(p.maxHp, p.hp + healAmt);
+        this.addFloatingText(p.x, p.y - 24, `✨ 정화! +${healAmt} HP`, '#ec4899');
+        for (let i = 0; i < 12; i++) this.spawnParticle(p.x, p.y, '#f472b6', 3.5, 0.4);
         break;
       }
       case 'smoke_step': {
@@ -2851,14 +2908,32 @@ export class GameEngine {
     if (this.perkBonus.ambushBonusPct > 0 && e.hp / e.maxHp >= 0.85) {
       dmg *= 1 + this.perkBonus.ambushBonusPct;
     }
+
+    // Roll Critical Hit first so 3-tier 치명적 일격 (fatal_precision) bonus sharpness applies on crit!
+    const execLv = this.derived.executionerLv || 0;
+    const targetHpRatio = e.maxHp > 0 ? e.hp / e.maxHp : 1;
+    let effCritChance = this.derived.critChance || 0;
+    if (execLv > 0 && targetHpRatio <= 0.5) {
+      effCritChance += 25 + (execLv - 1) * 8;
+    }
+    const isCrit = Math.random() * 100 < Math.min(100, effCritChance);
+
     if (dmgType === 'phys') {
-      dmg = computeMitigatedDamage(dmg, 'phys', e, this.derived);
+      const attackerPen = (isCrit && this.derived.critSharpnessBonus > 0)
+        ? { ...this.derived, sharpness: Math.min(0.95, (this.derived.sharpness || 0) + this.derived.critSharpnessBonus) }
+        : this.derived;
+      dmg = computeMitigatedDamage(dmg, 'phys', e, attackerPen);
     } else {
       dmg = computeMitigatedDamage(dmg, 'mag', e, null);
     }
 
-    const isCrit = Math.random() * 100 < this.derived.critChance;
-    if (isCrit) dmg *= this.derived.critMult;
+    if (isCrit) {
+      dmg *= this.derived.critMult;
+      if (execLv > 0 && targetHpRatio <= 0.5) {
+        const missingRatio = Math.max(0, 1 - targetHpRatio);
+        dmg *= 1 + Math.min(0.40, missingRatio * (0.40 + (execLv - 1) * 0.08));
+      }
+    }
     if (this.player.buffs.riposte > 0) this.player.buffs.riposte = 0;
 
     let finalDmg = Math.max(1, Math.round(dmg));
@@ -3080,7 +3155,23 @@ export class GameEngine {
     }
   }
 
-  _damagePlayer(rawDamage, dmgType = 'phys', enemyAccuracy = 20, sourcePos = null) {
+  _applyPlayerDebuff(kind, baseDuration, dps = 0) {
+    const p = this.player;
+    if (!p) return;
+    if (!p.debuffs) p.debuffs = { slowTimer: 0, poisonTimer: 0, poisonDps: 0, poisonAccum: 0 };
+    const resist = Math.max(0, Math.min(0.85, this.derived?.debuffResist || 0));
+    const dur = Math.max(0.25, baseDuration * (1 - resist));
+    if (kind === 'slow') {
+      p.debuffs.slowTimer = Math.max(p.debuffs.slowTimer || 0, dur);
+      this.addFloatingText(p.x, p.y - 34, resist >= 0.25 ? '❄️ 둔화(경감)' : '❄️ 둔화!', '#67e8f9');
+    } else if (kind === 'poison') {
+      p.debuffs.poisonTimer = Math.max(p.debuffs.poisonTimer || 0, dur);
+      p.debuffs.poisonDps = Math.max(p.debuffs.poisonDps || 0, dps);
+      this.addFloatingText(p.x, p.y - 34, resist >= 0.25 ? '🧪 중독(경감)' : '🧪 중독!', '#84cc16');
+    }
+  }
+
+  _damagePlayer(rawDamage, dmgType = 'phys', enemyAccuracy = 20, sourcePos = null, sourceDebuff = null) {
     const p = this.player;
     if (p.invulnTimer > 0) return;
 
@@ -3152,11 +3243,28 @@ export class GameEngine {
     p.hp -= dmg;
     p.hitFlash = 0.18;
     p.invulnTimer = 0.28;
+    if (sourceDebuff && p.hp > 0) {
+      this._applyPlayerDebuff(sourceDebuff.kind, sourceDebuff.duration, sourceDebuff.dps || 0);
+    }
     this.camera.shake = guardedBy > 0 ? 3 : 6;
     this.audio.play(guardedBy > 0 ? 'perk' : 'hurt');
     this.addFloatingText(p.x, p.y - 20, guardedBy > 0 ? `가드 -${dmg}` : `-${dmg}`, guardedBy > 0 ? '#60a5fa' : '#ef4444');
 
     if (p.hp <= 0) {
+      // 4단계 강인함 패시브: 불굴의 생명 (치명상 1회 생존 + 디버프 정화, 60초 쿨타임)
+      if ((this.derived.undyingLv || 0) > 0 && (p.buffs.undyingCd || 0) <= 0) {
+        p.hp = Math.max(1, Math.round(p.maxHp * 0.35));
+        p.buffs.undyingCd = 60;
+        p.invulnTimer = 1.2;
+        if (p.debuffs) {
+          p.debuffs.slowTimer = 0;
+          p.debuffs.poisonTimer = 0;
+        }
+        this.audio.play('perk');
+        this.addFloatingText(p.x, p.y - 26, '🔥 불굴의 생명!', '#fbbf24');
+        for (let i = 0; i < 16; i++) this.spawnParticle(p.x, p.y, '#f97316', 4, 0.5);
+        return;
+      }
       p.hp = 0;
       this.active = false;
       this.audio.play('gameOver');
@@ -3328,7 +3436,13 @@ export class GameEngine {
               this.slashes.push({ x: aw.x, y: aw.y, angle: 0, range: aw.radius, arc: Math.PI * 2, color: '#ef4444', timer: 0.16, maxTimer: 0.16 });
             }
             if (Math.hypot(p.x - aw.x, p.y - aw.y) <= aw.radius + p.radius) {
-              this._damagePlayer(aw.damage, aw.dmgType, e.accuracy, { x: e.x, y: e.y });
+              const eText = `${e.typeId || ''} ${e.name || ''}`;
+              const debuff = /slime|spider|toad|hydra|독|슬라임|거미|두꺼비|히드라/i.test(eText)
+                ? { kind: 'poison', duration: 3.6, dps: Math.max(2, Math.round(e.level * 0.35 + 2)) }
+                : /frost|ice|snow|서리|얼음|빙결/i.test(eText)
+                  ? { kind: 'slow', duration: 3.0 }
+                  : null;
+              this._damagePlayer(aw.damage, aw.dmgType, e.accuracy, { x: e.x, y: e.y }, debuff);
             }
             // Also hit allied guards inside strike zone
             for (const ally of this.world.allies || []) {

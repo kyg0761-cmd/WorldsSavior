@@ -152,12 +152,12 @@ export const PERKS = {
     classId: 'warrior',
     name: '무예의 깨달음',
     icon: '⚔️',
-    maxRank: 4,
+    maxRank: 5,
     requires: 'w_root',
-    desc: (r) => `레벨업 스킬 등장 확률 +${r || 1}%p · 전사 계열 스킬 우선 확률 +${(r || 1) * 2}%p (랭크당 +1%p / +2%p)`,
+    desc: (r) => `레벨업 스킬 등장 확률 +${((r || 1) * 1.5).toFixed(1).replace(/\.0$/, '')}%p · 전사 계열 스킬 우선 확률 +${(r || 1) * 3}%p (랭크당 +1.5%p / +3%p)`,
     apply: (b, r) => {
-      b.skillBonusChance += 0.01 * r;
-      b.skillCategoryWeight.warrior += 0.02 * r;
+      b.skillBonusChance += 0.015 * r;
+      b.skillCategoryWeight.warrior += 0.03 * r;
     }
   },
   w_ber_1: {
@@ -237,12 +237,12 @@ export const PERKS = {
     classId: 'archer',
     name: '사격의 깨달음',
     icon: '🏹',
-    maxRank: 4,
+    maxRank: 5,
     requires: 'a_root',
-    desc: (r) => `레벨업 스킬 등장 확률 +${r || 1}%p · 궁수 계열 스킬 우선 확률 +${(r || 1) * 2}%p (랭크당 +1%p / +2%p)`,
+    desc: (r) => `레벨업 스킬 등장 확률 +${((r || 1) * 1.5).toFixed(1).replace(/\.0$/, '')}%p · 궁수 계열 스킬 우선 확률 +${(r || 1) * 3}%p (랭크당 +1.5%p / +3%p)`,
     apply: (b, r) => {
-      b.skillBonusChance += 0.01 * r;
-      b.skillCategoryWeight.archer += 0.02 * r;
+      b.skillBonusChance += 0.015 * r;
+      b.skillCategoryWeight.archer += 0.03 * r;
     }
   },
   a_snp_1: {
@@ -322,12 +322,12 @@ export const PERKS = {
     classId: 'rogue',
     name: '기습의 깨달음',
     icon: '🗡️',
-    maxRank: 4,
+    maxRank: 5,
     requires: 'r_root',
-    desc: (r) => `레벨업 스킬 등장 확률 +${r || 1}%p · 도적 계열 스킬 우선 확률 +${(r || 1) * 2}%p (랭크당 +1%p / +2%p)`,
+    desc: (r) => `레벨업 스킬 등장 확률 +${((r || 1) * 1.5).toFixed(1).replace(/\.0$/, '')}%p · 도적 계열 스킬 우선 확률 +${(r || 1) * 3}%p (랭크당 +1.5%p / +3%p)`,
     apply: (b, r) => {
-      b.skillBonusChance += 0.01 * r;
-      b.skillCategoryWeight.rogue += 0.02 * r;
+      b.skillBonusChance += 0.015 * r;
+      b.skillCategoryWeight.rogue += 0.03 * r;
     }
   },
   r_asn_1: {
@@ -407,12 +407,12 @@ export const PERKS = {
     classId: 'mage',
     name: '비전의 깨달음',
     icon: '📜',
-    maxRank: 4,
+    maxRank: 5,
     requires: 'm_root',
-    desc: (r) => `레벨업 스킬 등장 확률 +${r || 1}%p · 마법사 계열 스킬 우선 확률 +${(r || 1) * 2}%p (랭크당 +1%p / +2%p)`,
+    desc: (r) => `레벨업 스킬 등장 확률 +${((r || 1) * 1.5).toFixed(1).replace(/\.0$/, '')}%p · 마법사 계열 스킬 우선 확률 +${(r || 1) * 3}%p (랭크당 +1.5%p / +3%p)`,
     apply: (b, r) => {
-      b.skillBonusChance += 0.01 * r;
-      b.skillCategoryWeight.mage += 0.02 * r;
+      b.skillBonusChance += 0.015 * r;
+      b.skillCategoryWeight.mage += 0.03 * r;
     }
   },
   m_arm_1: {

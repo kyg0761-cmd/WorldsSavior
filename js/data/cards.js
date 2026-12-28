@@ -1,11 +1,11 @@
 import { STAT_KEYS, STAT_META } from './stats.js';
 import { ALL_SKILL_IDS, SKILLS, WEAPON_REQ_LABELS, isSkillUnlocked, getSkillReqLabel } from './skills.js';
 
-export const BASE_SKILL_BONUS_CHANCE = 0.04;
+export const BASE_SKILL_BONUS_CHANCE = 0.10;
 
 /**
  * Total probability that a level-up triggers a Bonus Skill Card draft.
- * Base 4% + up to +16% from all 4 class skill-discovery perks (4 x 4 ranks x +1%p) = 20% max.
+ * Base 10% + up to +30% from all 4 class skill-discovery perks (4 x 5 ranks x +1.5%p) = 40% max.
  */
 export function getSkillBonusChance(perkBonus = null) {
   const extra = (perkBonus && perkBonus.skillBonusChance) || 0;
@@ -69,7 +69,16 @@ const SKILL_PRIMARY_STAT = {
   jolt: 'mag',
   electric_ball: 'mag',
   chain_lightning: 'mag',
-  thunder_beam: 'mag'
+  thunder_beam: 'mag',
+  vital_eye: 'per',
+  weakpoint_focus: 'dex',
+  fatal_precision: 'dex',
+  executioner_edge: 'per',
+  iron_constitution: 'vit',
+  vital_regen: 'vit',
+  purify_vigor: 'vit',
+  giant_blood: 'vit',
+  undying_body: 'vit'
 };
 
 export const STAT_CARDS = [

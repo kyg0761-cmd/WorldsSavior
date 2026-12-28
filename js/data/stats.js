@@ -18,7 +18,7 @@ export const STAT_META = {
     short: '손놀림',
     icon: '🎯',
     color: '#f59e0b',
-    desc: '공격 속도와 명중력, 치명타를 높입니다.'
+    desc: '공격 속도와 명중력을 높입니다. (치명타는 급소 포착 패시브로 활성화)'
   },
   agi: {
     key: 'agi',
@@ -264,6 +264,14 @@ export function computeDerivedStats(player, perkBonus) {
   const sprintLv = getPassiveLv('sprint_step');
   const smokeLv = getPassiveLv('smoke_step');
   const manaResLv = getPassiveLv('mana_resonance');
+  const vitalEyeLv = getPassiveLv('vital_eye');
+  const weakFocusLv = getPassiveLv('weakpoint_focus');
+  const fatalPrecLv = getPassiveLv('fatal_precision');
+  const execEdgeLv = getPassiveLv('executioner_edge');
+  const ironConstLv = getPassiveLv('iron_constitution');
+  const vitalRegenLv = getPassiveLv('vital_regen');
+  const giantBloodLv = getPassiveLv('giant_blood');
+  const undyingLv = getPassiveLv('undying_body');
 
   const isSwordLike = weaponType === 'sword' || weaponType === 'greatsword';
 
@@ -346,9 +354,17 @@ export function computeDerivedStats(player, perkBonus) {
 
   // HP represents physical body size (Adult human baseline = 100 HP at VIT 5).
   // Leveling up does NOT grant HP; each +1 강인함(VIT) grants +1 HP and +5 질김!
+  // Vitality skill tree (강철 체질 / 거인의 혈통) unlocks additional VIT-scaled Max HP!
   let maxHp = 95 + total.vit + Math.round(eqHp);
+  if (ironConstLv > 0) {
+    maxHp += Math.round(total.vit * (2.5 + (ironConstLv - 1) * 1.0));
+  }
+  if (giantBloodLv > 0) {
+    maxHp += Math.round(total.vit * (2.0 + (giantBloodLv - 1) * 1.0));
+  }
   maxHp += total.mag * (perkBonus.magToHpRatio || 0);
-  maxHp = Math.round(maxHp * (1 + (perkBonus.maxHpPct || 0)));
+  const giantHpMult = giantBloodLv > 0 ? 0.20 + (giantBloodLv - 1) * 0.08 : 0;
+  maxHp = Math.round(maxHp * (1 + (perkBonus.maxHpPct || 0) + giantHpMult));
 
   let maxMp = 42 + total.mag * 5.5 + (player.level - 1) * 2 + Math.round(eqMp);
   maxMp = Math.round(maxMp * (1 + (perkBonus.maxMpPct || 0)));
@@ -361,27 +377,56 @@ export function computeDerivedStats(player, perkBonus) {
   // - 마법 저항력 (magRes): Magic DR (% reduction)
   let hardness = total.vit * 0.25 + eqHardness + (perkBonus.defenseFlat || 0);
   if (buffs.guardShout > 0) hardness += 10 + total.vit * 0.5;
-  const toughness = Math.round(total.vit * 5 + eqToughness);
+  const undyingTough = undyingLv > 0 ? total.vit * (2.0 + (undyingLv - 1) * 0.8) : 0;
+  const toughness = Math.round(total.vit * 5 + eqToughness + undyingTough);
   const toughnessPct = computeToughnessReduction(toughness);
   const magDef = total.mag * 0.25 + total.vit * 0.1 + eqMagDef;
   const magRes = Math.min(0.45, 0.04 + total.mag * 0.007 + eqMagRes);
 
+  // Debuff Resistance (디버프 지속시간 및 독 피해 경감, 강인함 + 강철 체질 + 정화의 포효)
+  let debuffResist = 0;
+  if (ironConstLv > 0) {
+    debuffResist += 0.15 + (ironConstLv - 1) * 0.06 + total.vit * 0.008;
+  }
+  if (buffs.purifyVigor > 0) {
+    debuffResist += 0.40;
+  }
+  debuffResist = Math.min(0.85, debuffResist);
+
   const visionRadius = (5.8 + total.per * 0.22) * (1 + (perkBonus.visionPct || 0));
   const stealthDetectRadius = (2.3 + total.per * 0.34) * (1 + (perkBonus.stealthDetectPct || 0));
 
-  let critChance = 5 + total.dex * 0.35 + total.per * 0.25 + (perkBonus.critChanceFlat || 0);
+  // Critical Hit Chance: base 0% from raw stats; unlocked & scaled by DEX + PER via 급소 포착 (vital_eye) passive!
+  let critChance = perkBonus.critChanceFlat || 0;
+  if (vitalEyeLv > 0) {
+    const coeff = 0.55 + (vitalEyeLv - 1) * 0.20;
+    critChance += (total.dex + total.per) * coeff;
+  }
+  if (buffs.weakpointFocus > 0) {
+    critChance += 18 + (Math.max(1, weakFocusLv) - 1) * 5;
+  }
   if (keenLv > 0 && isSwordLike) critChance += 6 + (keenLv - 1) * 3;
   if (eagleLv > 0 && weaponType === 'bow') critChance += total.per * (0.45 + (eagleLv - 1) * 0.2);
   if (buffs.hawkEye > 0) critChance += 15;
   if (riposteLv > 0 && buffs.riposte > 0) critChance = 100;
   critChance = Math.min(100, critChance);
 
-  const critMult = 1.55 + (perkBonus.critMultBonus || 0);
+  let critMult = 1.55 + (perkBonus.critMultBonus || 0);
+  if (buffs.weakpointFocus > 0) critMult += 0.30;
+  if (fatalPrecLv > 0) critMult += 0.35 + (fatalPrecLv - 1) * 0.15;
+  const critSharpnessBonus = fatalPrecLv > 0 ? 0.15 + (fatalPrecLv - 1) * 0.05 : 0;
+
   // Slow outdoor natural MP regen + scaled Staff MP regen bonus!
   let mpRegen = (0.55 + total.mag * 0.05 + eqMpRegen) * (1 + (perkBonus.mpRegenPct || 0));
   if (manaResLv > 0) mpRegen *= 1 + (0.30 + (manaResLv - 1) * 0.15);
   const hpRegen = 0.45 + total.vit * 0.05;
-  const safeHealPctPerSec = Math.min(0.5, 0.035 + total.vit * 0.008);
+  // Outdoor HP regen is 0 by default; unlocked by 재생의 숨결 (vital_regen) passive!
+  const outdoorHpRegen = vitalRegenLv > 0
+    ? Number((0.4 + (vitalRegenLv - 1) * 0.25 + total.vit * (0.08 + (vitalRegenLv - 1) * 0.03)).toFixed(2))
+    : 0;
+  const regenHealMult = vitalRegenLv > 0 ? 1 + (0.20 + (vitalRegenLv - 1) * 0.10) : 1.0;
+  const safeHealPctPerSec = Math.min(0.65, (0.035 + total.vit * 0.008) * regenHealMult);
+  const potionHealMult = (1 + (perkBonus.potionHealPct || 0)) * regenHealMult;
   const safeMpPctPerSec = 0.22; // Fast max-MP proportional recovery in Villages & Kingdom!
   const passiveSkillDmgPct = manaResLv > 0 ? 0.12 + (manaResLv - 1) * 0.06 : 0;
 
@@ -414,6 +459,13 @@ export function computeDerivedStats(player, perkBonus) {
     stealthDetectRadius: Number(stealthDetectRadius.toFixed(2)),
     critChance: Number(critChance.toFixed(1)),
     critMult: Number(critMult.toFixed(2)),
+    critSharpnessBonus,
+    executionerLv: execEdgeLv,
+    giantBloodLv,
+    undyingLv,
+    debuffResist: Number(debuffResist.toFixed(3)),
+    outdoorHpRegen,
+    potionHealMult,
     mpRegen,
     hpRegen,
     safeHealPctPerSec,

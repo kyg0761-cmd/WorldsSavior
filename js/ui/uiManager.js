@@ -524,11 +524,13 @@ export class UIManager {
               <div><span>질김 (물리 상대방어)</span><strong>${d.toughness || 0} (${((d.toughnessPct || 0) * 100).toFixed(1)}%)</strong></div>
               <div><span>마법 방어력 (절대)</span><strong>${d.magDef || 0}</strong></div>
               <div><span>마법 저항력 (상대)</span><strong>${Math.round((d.magRes || 0) * 100)}%</strong></div>
+              <div><span>디버프 저항</span><strong>${Math.round((d.debuffResist || 0) * 100)}%</strong></div>
+              <div><span>야외 HP 재생</span><strong>${d.outdoorHpRegen > 0 ? `+${d.outdoorHpRegen}/초` : '0/초'}</strong></div>
               <div><span>마을 회복속도</span><strong>${((d.safeHealPctPerSec || 0.08) * 100).toFixed(1)}%/초</strong></div>
               <div><span>무기 사거리</span><strong>${d.weaponReach.toFixed(1)}m</strong></div>
               <div><span>시야 반경</span><strong>${d.visionRadius.toFixed(1)}m</strong></div>
               <div><span>은신 포착</span><strong>${d.stealthDetectRadius.toFixed(1)}m</strong></div>
-              <div><span>스킬 등장 확률</span><strong>${Math.round(getSkillBonusChance(eng.perkBonus) * 100)}%</strong></div>
+              <div><span>스킬 등장 확률</span><strong>${Number((getSkillBonusChance(eng.perkBonus) * 100).toFixed(1))}%</strong></div>
               <div><span>처치 수</span><strong>${p.kills}</strong></div>
             </div>
           </div>
@@ -902,7 +904,7 @@ export class UIManager {
         : `남은 스텟 레벨업: ${p.pendingLevelUps || 0}회`;
     }
 
-    const skillChancePct = Math.round(getSkillBonusChance(eng.perkBonus) * 100);
+    const skillChancePct = Number((getSkillBonusChance(eng.perkBonus) * 100).toFixed(1));
     const body = document.getElementById('levelup-modal-body');
     body.innerHTML = `
       ${isSkillBonus
@@ -1104,7 +1106,7 @@ export class UIManager {
     const layout = this._getPerkLayout();
 
     const perkBonus = computePerkBonuses(alloc);
-    const skillChancePct = Math.round(getSkillBonusChance(perkBonus) * 100);
+    const skillChancePct = Number((getSkillBonusChance(perkBonus) * 100).toFixed(1));
     const catShares = getSkillCategoryShares(['warrior', 'archer', 'rogue', 'mage'], perkBonus);
 
     document.getElementById('perk-modal-points').textContent = `보유 영혼력: ✦ ${avail}  ·  ✨ 레벨업 스킬 등장 확률: ${skillChancePct}%`;

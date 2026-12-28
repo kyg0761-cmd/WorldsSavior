@@ -509,6 +509,121 @@ export const SKILLS = {
     beamWidth: 26,
     tickScale: 0.45,
     desc: '다른 공격·스킬을 누르기 전까지 마나가 바닥날 때까지 두꺼운 전격 광선을 지속 발사합니다. 목표가 쓰러지면 자동으로 다음 적을 조준합니다.'
+  },
+
+  // =========================================================================
+  // 7. CRITICAL HIT / WEAKPOINT LINE (급소 포착 -> 약점 집중 / 치명적 일격 -> 처형자의 감각)
+  // =========================================================================
+  vital_eye: {
+    id: 'vital_eye',
+    name: '급소 포착',
+    icon: '🎯',
+    kind: 'passive',
+    tier: 1,
+    requires: null,
+    style: '치명타/급소',
+    category: 'archer',
+    desc: '[패시브] 손놀림과 주의력의 영향을 받아 치명타 확률이 [(손놀림+주의력)×0.55%](레벨당 계수 +0.2%) 생성됩니다.'
+  },
+  weakpoint_focus: {
+    id: 'weakpoint_focus',
+    name: '약점 집중',
+    icon: '⚡',
+    kind: 'active',
+    tier: 2,
+    requires: 'vital_eye',
+    style: '치명타/급소',
+    category: 'archer',
+    damageType: 'buff',
+    mpCost: 0,
+    cooldown: 9.0,
+    duration: 5.0,
+    desc: '5초간 적의 급소를 집중 조준해 치명타 확률 +18%(레벨당 +5%), 치명타 피해 배율 +0.30x 상승합니다.'
+  },
+  fatal_precision: {
+    id: 'fatal_precision',
+    name: '치명적 일격',
+    icon: '💥',
+    kind: 'passive',
+    tier: 3,
+    requires: 'vital_eye',
+    style: '상급 치명타',
+    category: 'archer',
+    desc: '[패시브] 치명타 피해 배율이 +0.35x(레벨당 +0.15x) 증가하며, 치명타 발동 시 예리함 +15%(레벨당 +5%)가 추가 적용됩니다.'
+  },
+  executioner_edge: {
+    id: 'executioner_edge',
+    name: '처형자의 감각',
+    icon: '☠️',
+    kind: 'passive',
+    tier: 4,
+    requires: 'fatal_precision',
+    style: '전설 치명타',
+    category: 'archer',
+    desc: '[패시브] HP가 50% 이하인 적에게 치명타 확률 +25%(레벨당 +8%)가 추가되며, 치명타 적중 시 잃은 체력 비율만큼 추가 피해(+최대 40%)를 입힙니다.'
+  },
+
+  // =========================================================================
+  // 8. VITALITY / FORTITUDE LINE (강철 체질 -> 재생의 숨결 / 정화의 포효 -> 거인의 혈통 -> 불굴의 생명)
+  // =========================================================================
+  iron_constitution: {
+    id: 'iron_constitution',
+    name: '강철 체질',
+    icon: '❤️',
+    kind: 'passive',
+    tier: 1,
+    requires: null,
+    style: '강인함/생명력',
+    category: 'warrior',
+    desc: '[패시브] 강인함에 비례해 최대 HP가 [강인함×2.5](레벨당 +1.0) 추가 증가하고, 디버프 지속시간·피해가 [15% + 강인함×0.8%](레벨당 +6%) 감소합니다.'
+  },
+  vital_regen: {
+    id: 'vital_regen',
+    name: '재생의 숨결',
+    icon: '🌿',
+    kind: 'passive',
+    tier: 2,
+    requires: 'iron_constitution',
+    style: '강인함/회복',
+    category: 'warrior',
+    desc: '[패시브] 야외에서도 매초 [0.4 + 강인함×0.08](레벨당 +0.25 + 강인함×0.03)씩 HP가 자연 회복되며, 마을 회복 속도와 물약 회복량이 +20%(레벨당 +10%) 증가합니다.'
+  },
+  purify_vigor: {
+    id: 'purify_vigor',
+    name: '정화의 포효',
+    icon: '✨',
+    kind: 'active',
+    tier: 2,
+    requires: 'iron_constitution',
+    style: '강인함/정화',
+    category: 'warrior',
+    damageType: 'buff',
+    mpCost: 0,
+    cooldown: 11.0,
+    duration: 5.0,
+    desc: '즉시 모든 디버프(독·둔화)를 정화하고 강인함에 비례해 HP를 [10 + 강인함×1.2](레벨당 +강인함×0.4) 회복하며, 5초간 디버프 저항이 +40% 증가합니다.'
+  },
+  giant_blood: {
+    id: 'giant_blood',
+    name: '거인의 혈통',
+    icon: '🗿',
+    kind: 'passive',
+    tier: 3,
+    requires: 'vital_regen',
+    style: '상급 강인함',
+    category: 'warrior',
+    desc: '[패시브] 최대 HP가 추가로 [+20% + 강인함×2](레벨당 +8% + 강인함×1) 증가하며, HP 40% 이하일 때 재생의 숨결 회복량이 2배가 됩니다.'
+  },
+  undying_body: {
+    id: 'undying_body',
+    name: '불굴의 생명',
+    icon: '🔥',
+    kind: 'passive',
+    tier: 4,
+    requires: 'giant_blood',
+    style: '전설 강인함',
+    category: 'warrior',
+    desc: '[패시브] 강인함에 비례해 질김이 [강인함×2](레벨당 +강인함×0.8) 추가 상승하며, 치명상을 입을 때 60초마다 1회 HP 35%로 버텨내고 디버프를 모두 해제합니다.'
   }
 };
 
@@ -545,6 +660,26 @@ export const SKILL_TREE_GROUPS = [
     paths: [
       ['power_slash', 'keen_edge', 'aura_blade', 'wind_cleave'],
       ['power_slash', 'whirlwind']
+    ]
+  },
+  {
+    id: 'vitality',
+    title: '❤️ 강인함 / 생명력 계열',
+    color: '#ec4899',
+    subtitle: '디버프 경감·정화 · 강인함 비례 최대 HP 증가 · 야외/물약 회복력 강화',
+    paths: [
+      ['iron_constitution', 'vital_regen', 'giant_blood', 'undying_body'],
+      ['iron_constitution', 'purify_vigor']
+    ]
+  },
+  {
+    id: 'critical',
+    title: '🎯 치명타 / 급소 계열',
+    color: '#fbbf24',
+    subtitle: '손놀림·주의력 비례 치명타 해금 · 약점 집중 · 급소 관통 · 처형',
+    paths: [
+      ['vital_eye', 'fatal_precision', 'executioner_edge'],
+      ['vital_eye', 'weakpoint_focus']
     ]
   },
   {
