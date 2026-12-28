@@ -253,7 +253,7 @@ export class GameEngine {
       if (typeof a.magDef !== 'number') a.magDef = isK ? 5 : 3;
       if (typeof a.magRes !== 'number') a.magRes = 0.12;
       if (typeof a.heaviness !== 'number') a.heaviness = isK ? 4 : 2;
-      if (typeof a.sharpness !== 'number') a.sharpness = isK ? 0.14 : 0.10;
+      if (typeof a.sharpness !== 'number' || (a.sharpness > 0 && a.sharpness < 1)) a.sharpness = isK ? 18 : 12;
     }
 
     this.player = saved.player;
@@ -2920,7 +2920,7 @@ export class GameEngine {
 
     if (dmgType === 'phys') {
       const attackerPen = (isCrit && this.derived.critSharpnessBonus > 0)
-        ? { ...this.derived, sharpness: Math.min(0.95, (this.derived.sharpness || 0) + this.derived.critSharpnessBonus) }
+        ? { ...this.derived, sharpness: (this.derived.sharpness || 0) + this.derived.critSharpnessBonus }
         : this.derived;
       dmg = computeMitigatedDamage(dmg, 'phys', e, attackerPen);
     } else {

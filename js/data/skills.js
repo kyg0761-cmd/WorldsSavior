@@ -549,7 +549,7 @@ export const SKILLS = {
     requires: 'vital_eye',
     style: '상급 치명타',
     category: 'archer',
-    desc: '[패시브] 치명타 피해 배율이 +0.35x(레벨당 +0.15x) 증가하며, 치명타 발동 시 예리함 +15%(레벨당 +5%)가 추가 적용됩니다.'
+    desc: '[패시브] 치명타 피해 배율이 +0.35x(레벨당 +0.15x) 증가하며, 치명타 발동 시 예리함 +20(레벨당 +10)이 추가 적용됩니다.'
   },
   executioner_edge: {
     id: 'executioner_edge',

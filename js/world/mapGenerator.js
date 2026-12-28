@@ -160,7 +160,7 @@ export function createAllyInstance(kind, x, y, homeId, uid) {
     magDef: isKnight ? 5 : 3,
     magRes: 0.12,
     heaviness: isKnight ? 4 : 2,
-    sharpness: isKnight ? 0.14 : 0.10,
+    sharpness: isKnight ? 18 : 12,
     speed: isKnight ? 136 : 126,
     attackRange: 42,
     attackCd: 0,

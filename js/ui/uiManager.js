@@ -511,7 +511,7 @@ export class UIManager {
               <div><span>마법 공격력</span><strong>${d.magAtk}</strong></div>
               <div><span>무기 발휘율</span><strong>${Math.round((d.weaponMasteryRatio || 0) * 100)}% (${STAT_META[d.weaponReqStat || 'str'].short} ${d.totalStats[d.weaponReqStat || 'str']}/${d.weaponReqVal || 10})</strong></div>
               <div><span>묵직함 (단단함 관통)</span><strong>${d.heaviness || 0}</strong></div>
-              <div><span>예리함 (질김 관통)</span><strong>${Math.round((d.sharpness || 0) * 100)}%</strong></div>
+              <div><span>예리함 (질김 관통)</span><strong>${d.sharpness || 0}</strong></div>
               <div><span>공격 속도</span><strong>${d.atkSpeed}x</strong></div>
               <div><span>명중력</span><strong>${d.accuracy}</strong></div>
               <div><span>이동 속도</span><strong>${d.moveSpeed}</strong></div>
@@ -566,7 +566,7 @@ export class UIManager {
         const sharp = (wTpl && wTpl.sharpness) ?? it.sharpness ?? 0;
         const heavy = (wTpl && wTpl.heaviness) ?? it.heaviness ?? 0;
         const hard = (wTpl && (wTpl.hardness ?? wTpl.defense)) ?? (it.hardness ?? it.defense ?? 0);
-        if (sharp) parts.push(`예리함 ${Math.round(sharp * ratio * 100)}%/${Math.round(sharp * 100)}%`);
+        if (sharp) parts.push(`예리함 ${(sharp * ratio).toFixed(1)}/${sharp}`);
         if (heavy) parts.push(`묵직함 ${(heavy * ratio).toFixed(1)}/${heavy}`);
         if (typeof it.reach === 'number') parts.push(`사거리 ${it.reach.toFixed(1)}m`);
         if (hard) parts.push(`단단함 ${Math.round(hard * mult * ratio)}/${Math.round(hard * mult)}`);
@@ -1419,7 +1419,7 @@ export class UIManager {
         if (w.physAtk) parts.push(`최대 물공 ${w.physAtk} (현재 ${Math.round(w.physAtk * ratio)})`);
         if (w.magAtk) parts.push(`최대 마공 ${w.magAtk} (현재 ${Math.round(w.magAtk * ratio)})`);
         parts.push(`요구 ${STAT_META[rk].short} ${rv} (${pct}%)`);
-        if (w.sharpness) parts.push(`예리함 +${Math.round(w.sharpness * 100)}%`);
+        if (w.sharpness) parts.push(`예리함 +${w.sharpness}`);
         if (w.heaviness) parts.push(`묵직함 +${w.heaviness}`);
         if (w.hardness || w.defense) parts.push(`단단함 +${w.hardness ?? w.defense}`);
         if (w.evasion) parts.push(`회피 +${w.evasion}`);

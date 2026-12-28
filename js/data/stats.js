@@ -96,9 +96,9 @@ export function computeToughnessReduction(toughnessRating) {
 /**
  * Fallout-inspired Absolute (DT) + LoL-style Relative (DR) Defense Mitigation:
  * - Physical:
- *     DT = 단단함(hardness), penetrated flat by 묵직함(heaviness)
- *     DR = 질김(toughness rating) -> effToughness = toughness * (1 - sharpness)
- *          reduction = effToughness / (100 + effToughness)
+ *     DT = 단단함(hardness), penetrated 1:1 by 묵직함(heaviness): effDt = max(0, hardness - heaviness)
+ *     DR = 질김(toughness), penetrated 1:1 by 예리함(sharpness): effTough = max(0, toughness - sharpness)
+ *          reduction = effTough / (100 + effTough)
  * - Magic (no magic penetration for now):
  *     DT = 마법 방어력(magDef)
  *     DR = 마법 저항력(magRes, 0~85%)
@@ -122,9 +122,9 @@ export function computeMitigatedDamage(rawDamage, dmgType, defender = {}, attack
     baseTough = (baseTough / Math.max(0.05, 1 - baseTough)) * 100;
   }
   const heaviness = Math.max(0, atk.heaviness || 0);
-  const sharpness = Math.max(0, Math.min(0.95, atk.sharpness || 0));
+  const sharpness = Math.max(0, atk.sharpness || 0);
   const effDt = Math.max(0, baseDt - heaviness);
-  const effTough = Math.max(0, baseTough * (1 - sharpness));
+  const effTough = Math.max(0, baseTough - sharpness);
   const dr = computeToughnessReduction(effTough);
   const afterDt = Math.max(0, rawDamage - effDt);
   return Math.max(1, afterDt * (1 - dr));
@@ -195,8 +195,8 @@ export function computeDerivedStats(player, perkBonus) {
   let weaponReqStat = 'str';
   let weaponReqVal = 10;
   let weaponMasteryRatio = 1.0;
-  let heaviness = 0;  // 묵직함 (단단함 관통)
-  let sharpness = 0;  // 예리함 (질김 관통, 0~1)
+  let heaviness = 0;  // 묵직함 (단단함 1:1 관통)
+  let sharpness = 0;  // 예리함 (질김 1:1 관통)
   let wpnPhysAtk = 0;
   let wpnMagAtk = 0;
 
@@ -246,7 +246,7 @@ export function computeDerivedStats(player, perkBonus) {
     }
   }
   heaviness = Number(heaviness.toFixed(1));
-  sharpness = Number(Math.min(1.0, sharpness).toFixed(3));
+  sharpness = Number(sharpness.toFixed(1));
 
   // Passive skill level helper
   const getPassiveLv = (id) => {
@@ -414,7 +414,7 @@ export function computeDerivedStats(player, perkBonus) {
   let critMult = 1.55 + (perkBonus.critMultBonus || 0);
   if (buffs.weakpointFocus > 0) critMult += 0.30;
   if (fatalPrecLv > 0) critMult += 0.35 + (fatalPrecLv - 1) * 0.15;
-  const critSharpnessBonus = fatalPrecLv > 0 ? 0.15 + (fatalPrecLv - 1) * 0.05 : 0;
+  const critSharpnessBonus = fatalPrecLv > 0 ? 20 + (fatalPrecLv - 1) * 10 : 0;
 
   // Slow outdoor natural MP regen + scaled Staff MP regen bonus!
   let mpRegen = (0.55 + total.mag * 0.05 + eqMpRegen) * (1 + (perkBonus.mpRegenPct || 0));
