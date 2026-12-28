@@ -3171,9 +3171,10 @@ export class GameEngine {
     }
   }
 
-  _damagePlayer(rawDamage, dmgType = 'phys', enemyAccuracy = 20, sourcePos = null, sourceDebuff = null) {
+  _damagePlayer(rawDamage, dmgType = 'phys', enemyAccuracy = 20, sourcePos = null, sourceDebuff = null, bypassHitInvuln = false) {
     const p = this.player;
-    if (p.invulnTimer > 0) return;
+    if (p.dodgeTimer > 0) return;
+    if (!bypassHitInvuln && p.invulnTimer > 0) return;
 
     const hitChance = computeHitChance(enemyAccuracy, this.derived.evasion);
     if (Math.random() * 100 >= hitChance) {
@@ -3289,6 +3290,7 @@ export class GameEngine {
       if (e.hitFlash > 0) e.hitFlash -= dt;
       if (e.slowTimer > 0) e.slowTimer -= dt;
       if (e.cdTimer > 0) e.cdTimer -= dt;
+      if (e.basicAttackCd > 0) e.basicAttackCd -= dt;
       if (e.specialTimer > 0) e.specialTimer -= dt;
       if (e.thrustAnim) {
         e.thrustAnim.timer -= dt;
@@ -3364,6 +3366,8 @@ export class GameEngine {
             if (ally.hp <= 0) ally.dead = true;
           }
         }
+        // Opportunistic basic dagger attack EVEN DURING dash if a target passes within melee reach!
+        this._tryAssassinBasicAttack(e, p, distPlayer, true);
         // Strictly end dash when normal dash duration expires (even if detouring didn't reach target!)
         if (da.timer <= 0 || reachedTarget) {
           e.dashAnim = null;
@@ -3806,8 +3810,11 @@ export class GameEngine {
         }
       }
 
-      // --- Special AI: Goblin Assassin (Dash-Slash + Maintain Max Attack Range During Cooldown!) ---
+      // --- Special AI: Goblin Assassin (Dash-Slash + Maintain Max Attack Range + Opportunistic Melee Basic Attack!) ---
       if (e.ai === 'assassin_dash') {
+        // Opportunistic melee basic attack if any valid target enters close melee range (never walks in just for this!)
+        this._tryAssassinBasicAttack(e, p, distPlayer, false);
+
         const dashRange = e.attackRange; // 135px (shorter than bow's 205px)
         if (e.cdTimer > 0) {
           // While waiting on 2s cooldown, try to maintain distance right at the edge of dash range!
@@ -3824,7 +3831,7 @@ export class GameEngine {
             this._moveEntity(e, Math.cos(sa) * spd * 0.45 * dt, Math.sin(sa) * spd * 0.45 * dt);
           }
         } else {
-          // Cooldown ready -> move into dash range and start brief straight-line windup!
+          // Cooldown ready -> move into dash range and start tight, hard-to-react straight-line windup!
           if (dist > dashRange + 6) {
             this._steerTowards(e, combatTarget.x, combatTarget.y, spd, dt);
           } else {
@@ -3832,7 +3839,7 @@ export class GameEngine {
               e.revealed = true;
               this.addFloatingText(e.x, e.y - 20, '기습!', '#f43f5e');
             }
-            const windupDur = 0.48; // Brief, crisp pre-delay!
+            const windupDur = 0.28; // Very tight pre-delay — challenging to react to on reflex!
             const dashDist = Math.min(dashRange + 18, Math.max(85, dist + 28));
             e.attackWindup = {
               kind: 'dash',
@@ -3908,6 +3915,62 @@ export class GameEngine {
         }
       }
     }
+  }
+
+  _tryAssassinBasicAttack(e, p, distPlayer, duringDash = false) {
+    if ((e.basicAttackCd || 0) > 0) return false;
+    const basicRange = 42;
+    let target = null;
+    let isPlayer = false;
+    let bestD = Infinity;
+
+    if (p && p.hp > 0 && distPlayer <= basicRange + p.radius && this._hasClearLine(e.x, e.y, p.x, p.y)) {
+      bestD = distPlayer;
+      target = p;
+      isPlayer = true;
+    }
+    for (const ally of this.world.allies || []) {
+      if (ally.dead) continue;
+      const d = Math.hypot(ally.x - e.x, ally.y - e.y);
+      if (d <= basicRange + ally.radius && d < bestD && this._hasClearLine(e.x, e.y, ally.x, ally.y)) {
+        bestD = d;
+        target = ally;
+        isPlayer = false;
+      }
+    }
+    if (!target) return false;
+
+    if (e.stealthed && !e.revealed) e.revealed = true;
+    e.basicAttackCd = 1.15;
+    const ang = Math.atan2(target.y - e.y, target.x - e.x);
+    e.facing = Math.cos(ang) >= 0 ? 1 : -1;
+    const basicDmg = Math.max(2, Math.round(e.physAtk * 0.65));
+
+    e.thrustAnim = { angle: ang, timer: 0.22, maxTimer: 0.22, length: basicRange };
+    if (distPlayer < 480) {
+      this.audio.play('swing');
+      this.slashes.push({
+        x: e.x,
+        y: e.y,
+        angle: ang,
+        range: basicRange,
+        arc: Math.PI * 0.55,
+        color: '#f43f5e',
+        timer: 0.16,
+        maxTimer: 0.16
+      });
+    }
+
+    if (isPlayer) {
+      // During dash, allow opportunistic dagger strike to combo cleanly unless player is mid-dodge-roll!
+      this._damagePlayer(basicDmg, 'phys', e.accuracy, { x: e.x, y: e.y }, null, duringDash);
+    } else {
+      const admg = Math.max(1, Math.round(computeMitigatedDamage(basicDmg, 'phys', target, null)));
+      target.hp -= admg;
+      target.hitFlash = 0.14;
+      if (target.hp <= 0) target.dead = true;
+    }
+    return true;
   }
 
   _stepDashWithWallSlide(e, da, moveBudget) {
