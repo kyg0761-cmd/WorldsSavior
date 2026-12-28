@@ -94,18 +94,20 @@ export function computeHitChance(attackerAcc, defenderEva) {
  * Formula: max(1, (rawDamage - effDT) * (1 - effDR))
  */
 export function computeMitigatedDamage(rawDamage, dmgType, defender = {}, attacker = {}) {
+  const def = defender || {};
+  const atk = attacker || {};
   if (dmgType === 'mag') {
-    const dt = Math.max(0, defender.magDef || 0);
-    const dr = Math.max(0, Math.min(0.85, defender.magRes || 0));
-    const magWeak = defender.magWeak || 1;
+    const dt = Math.max(0, def.magDef || 0);
+    const dr = Math.max(0, Math.min(0.85, def.magRes || 0));
+    const magWeak = def.magWeak || 1;
     const afterDt = Math.max(0, rawDamage * magWeak - dt);
     return Math.max(1, afterDt * (1 - dr));
   }
 
-  const baseDt = Math.max(0, defender.hardness ?? defender.defense ?? 0);
-  const baseDr = Math.max(0, Math.min(0.85, defender.toughness ?? defender.physResist ?? 0));
-  const heaviness = Math.max(0, attacker.heaviness || 0);
-  const sharpness = Math.max(0, attacker.sharpness || 0);
+  const baseDt = Math.max(0, def.hardness ?? def.defense ?? 0);
+  const baseDr = Math.max(0, Math.min(0.85, def.toughness ?? def.physResist ?? 0));
+  const heaviness = Math.max(0, atk.heaviness || 0);
+  const sharpness = Math.max(0, atk.sharpness || 0);
   const effDt = Math.max(0, baseDt - heaviness);
   const effDr = Math.max(0, Math.min(0.85, baseDr - sharpness));
   const afterDt = Math.max(0, rawDamage - effDt);

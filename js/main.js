@@ -213,21 +213,24 @@ class WorldsSaviorApp {
   }
 
   _loop(ts) {
+    requestAnimationFrame((t) => this._loop(t));
     const dt = this.lastTime ? (ts - this.lastTime) / 1000 : 0.016;
     this.lastTime = ts;
 
     if (this.engine.active) {
-      this.engine.update(dt, this.input);
-      this.renderer.render(this.engine, dt);
+      try {
+        this.engine.update(dt, this.input);
+        this.renderer.render(this.engine, dt);
 
-      this.hudTick += dt;
-      if (this.hudTick >= 0.1) {
-        this.hudTick = 0;
-        this.ui.updateHud();
+        this.hudTick += dt;
+        if (this.hudTick >= 0.1) {
+          this.hudTick = 0;
+          this.ui.updateHud();
+        }
+      } catch (err) {
+        console.error('[WorldsSavior] Game loop error:', err);
       }
     }
-
-    requestAnimationFrame((t) => this._loop(t));
   }
 }
 
