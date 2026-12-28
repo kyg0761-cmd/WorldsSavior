@@ -469,7 +469,7 @@ export class UIManager {
           <div class="lv-banner-info">
             <strong>🃏 로그라이크 레벨업 (스텟 대기: ${pendingLv}회${pendingSk > 0 ? ` · ✨ 보너스 스킬: ${pendingSk}회` : ''})</strong>
             <span>${totalDrafts > 0
-              ? '어디서든 레벨업 카드를 선택할 수 있습니다! (최대 HP만 증가하며 현재 HP는 유지됩니다)'
+              ? '어디서든 레벨업 카드를 선택할 수 있습니다! (레벨업으로 HP는 늘지 않으며, 강인함으로 HP +1·질김 +5가 상승합니다)'
               : '현재 대기 중인 레벨업이 없습니다. 몬스터를 처치해 레벨을 올리세요.'}</span>
           </div>
           <button id="btn-char-levelup" class="btn ${canDraft ? 'btn-soul' : 'btn-ghost'}" ${canDraft ? '' : 'disabled'}>
@@ -521,7 +521,7 @@ export class UIManager {
               <div><span>최대 HP</span><strong>${d.maxHp}</strong></div>
               <div><span>최대 MP</span><strong>${d.maxMp}</strong></div>
               <div><span>단단함 (물리 절대방어)</span><strong>${d.hardness ?? d.defense ?? 0}</strong></div>
-              <div><span>질김 (물리 상대방어)</span><strong>${Math.round((d.toughness || 0) * 100)}%</strong></div>
+              <div><span>질김 (물리 상대방어)</span><strong>${d.toughness || 0} (${((d.toughnessPct || 0) * 100).toFixed(1)}%)</strong></div>
               <div><span>마법 방어력 (절대)</span><strong>${d.magDef || 0}</strong></div>
               <div><span>마법 저항력 (상대)</span><strong>${Math.round((d.magRes || 0) * 100)}%</strong></div>
               <div><span>마을 회복속도</span><strong>${((d.safeHealPctPerSec || 0.08) * 100).toFixed(1)}%/초</strong></div>

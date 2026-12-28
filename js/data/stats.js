@@ -42,7 +42,7 @@ export const STAT_META = {
     short: '강인',
     icon: '❤️',
     color: '#ec4899',
-    desc: '최대 HP, 단단함·질김(물리 방어), 마을/성채 회복 속도를 높입니다.'
+    desc: '강인함 1당 최대 HP +1, 질김(물리 상대방어) +5, 단단함·회복 속도를 높입니다.'
   },
   per: {
     key: 'per',
@@ -84,10 +84,21 @@ export function computeHitChance(attackerAcc, defenderEva) {
 }
 
 /**
- * Fallout-inspired Absolute (DT) + Relative (DR) Defense Mitigation:
+ * League of Legends style hyperbolic reduction for 질김 (Toughness Rating):
+ * Damage Reduction = toughness / (100 + toughness)
+ * Examples: 0 -> 0%, 25 -> 20%, 67 -> 40.1%, 100 -> 50%, 200 -> 66.7%
+ */
+export function computeToughnessReduction(toughnessRating) {
+  const t = Math.max(0, toughnessRating || 0);
+  return t / (100 + t);
+}
+
+/**
+ * Fallout-inspired Absolute (DT) + LoL-style Relative (DR) Defense Mitigation:
  * - Physical:
- *     DT = 단단함(hardness), penetrated by 묵직함(heaviness)
- *     DR = 질김(toughness, 0~85%), penetrated by 예리함(sharpness)
+ *     DT = 단단함(hardness), penetrated flat by 묵직함(heaviness)
+ *     DR = 질김(toughness rating) -> effToughness = toughness * (1 - sharpness)
+ *          reduction = effToughness / (100 + effToughness)
  * - Magic (no magic penetration for now):
  *     DT = 마법 방어력(magDef)
  *     DR = 마법 저항력(magRes, 0~85%)
@@ -105,13 +116,18 @@ export function computeMitigatedDamage(rawDamage, dmgType, defender = {}, attack
   }
 
   const baseDt = Math.max(0, def.hardness ?? def.defense ?? 0);
-  const baseDr = Math.max(0, Math.min(0.85, def.toughness ?? def.physResist ?? 0));
+  let baseTough = Math.max(0, def.toughness ?? 0);
+  // Seamless fallback if an older save still stores toughness as a 0..1 fraction
+  if (baseTough > 0 && baseTough < 1) {
+    baseTough = (baseTough / Math.max(0.05, 1 - baseTough)) * 100;
+  }
   const heaviness = Math.max(0, atk.heaviness || 0);
-  const sharpness = Math.max(0, atk.sharpness || 0);
+  const sharpness = Math.max(0, Math.min(0.95, atk.sharpness || 0));
   const effDt = Math.max(0, baseDt - heaviness);
-  const effDr = Math.max(0, Math.min(0.85, baseDr - sharpness));
+  const effTough = Math.max(0, baseTough * (1 - sharpness));
+  const dr = computeToughnessReduction(effTough);
   const afterDt = Math.max(0, rawDamage - effDt);
-  return Math.max(1, afterDt * (1 - effDr));
+  return Math.max(1, afterDt * (1 - dr));
 }
 
 /**
@@ -328,7 +344,9 @@ export function computeDerivedStats(player, perkBonus) {
   const deflectEvade = buffs.deflectStance > 0 ? 12 + total.dex * 1.0 : 0;
   const evasion = 5 + total.agi * 1.2 + total.per * 0.6 + eqEva + parryBonus + fleetEvade + smokeEvade + deflectEvade + (perkBonus.evasionFlat || 0);
 
-  let maxHp = 50 + total.vit * 10 + (player.level - 1) * 5 + Math.round(eqHp);
+  // HP represents physical body size (Adult human baseline = 100 HP at VIT 5).
+  // Leveling up does NOT grant HP; each +1 강인함(VIT) grants +1 HP and +5 질김!
+  let maxHp = 95 + total.vit + Math.round(eqHp);
   maxHp += total.mag * (perkBonus.magToHpRatio || 0);
   maxHp = Math.round(maxHp * (1 + (perkBonus.maxHpPct || 0)));
 
@@ -337,12 +355,14 @@ export function computeDerivedStats(player, perkBonus) {
 
   // 4-Stat Defense System:
   // - 단단함 (hardness): Physical DT (flat reduction)
-  // - 질김 (toughness): Physical DR (% reduction)
+  // - 질김 (toughness): Physical DR rating -> reduction = toughness / (100 + toughness)
+  //   (VIT 5 -> toughness 25 -> 20.0% reduction, matching living human flesh!)
   // - 마법 방어력 (magDef): Magic DT (flat reduction)
   // - 마법 저항력 (magRes): Magic DR (% reduction)
   let hardness = total.vit * 0.25 + eqHardness + (perkBonus.defenseFlat || 0);
   if (buffs.guardShout > 0) hardness += 10 + total.vit * 0.5;
-  const toughness = Math.min(0.45, 0.05 + total.vit * 0.008 + eqToughness);
+  const toughness = Math.round(total.vit * 5 + eqToughness);
+  const toughnessPct = computeToughnessReduction(toughness);
   const magDef = total.mag * 0.25 + total.vit * 0.1 + eqMagDef;
   const magRes = Math.min(0.45, 0.04 + total.mag * 0.007 + eqMagRes);
 
@@ -385,7 +405,8 @@ export function computeDerivedStats(player, perkBonus) {
     maxHp,
     maxMp,
     hardness: Math.round(hardness),
-    toughness: Number(toughness.toFixed(3)),
+    toughness,
+    toughnessPct: Number(toughnessPct.toFixed(4)),
     magDef: Math.round(magDef),
     magRes: Number(magRes.toFixed(3)),
     defense: Math.round(hardness),

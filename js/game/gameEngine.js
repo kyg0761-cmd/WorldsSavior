@@ -225,20 +225,24 @@ export class GameEngine {
     this.world.bossDefeated = !!saved.bossDefeated;
     this.world.bossAscensionDone = saved.bossDefeated ? true : !!saved.bossAscensionDone;
 
-    // Backfill 4-defense stats on restored enemies & allies from older saves
+    // Backfill 4-defense stats & migrate legacy decimal toughness -> LoL rating on restored saves
     for (const e of this.world.enemies || []) {
       const def = ENEMY_TYPES[e.typeId];
       if (typeof e.hardness !== 'number') e.hardness = def?.hardness ?? e.defense ?? 0;
-      if (typeof e.toughness !== 'number') e.toughness = def?.toughness ?? e.physResist ?? 0.20;
+      if (typeof e.toughness !== 'number') {
+        e.toughness = def?.toughness ?? 25;
+      } else if (e.toughness > 0 && e.toughness < 1) {
+        e.toughness = Math.round((e.toughness / Math.max(0.05, 1 - e.toughness)) * 100);
+      }
       if (typeof e.magDef !== 'number') e.magDef = def?.magDef ?? 0;
       if (typeof e.magRes !== 'number') e.magRes = def?.magRes ?? 0.05;
     }
     for (const a of this.world.allies || []) {
       const isK = a.kind === 'knight';
-      if (typeof a.hardness !== 'number') a.hardness = isK ? 8 : 5;
-      if (typeof a.toughness !== 'number') a.toughness = 0.20;
-      if (typeof a.magDef !== 'number') a.magDef = isK ? 4 : 2;
-      if (typeof a.magRes !== 'number') a.magRes = 0.10;
+      if (typeof a.hardness !== 'number') a.hardness = isK ? 10 : 7;
+      if (typeof a.toughness !== 'number' || (a.toughness > 0 && a.toughness < 1)) a.toughness = isK ? 120 : 60;
+      if (typeof a.magDef !== 'number') a.magDef = isK ? 5 : 3;
+      if (typeof a.magRes !== 'number') a.magRes = 0.12;
       if (typeof a.heaviness !== 'number') a.heaviness = isK ? 4 : 2;
       if (typeof a.sharpness !== 'number') a.sharpness = isK ? 0.14 : 0.10;
     }

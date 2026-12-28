@@ -8,34 +8,77 @@
 
 function makeEnemy({
   id, name, level, sprite, radius = 14, hp, physAtk, magAtk = 0, defense,
-  hardness, toughness = 0.20, magDef = 0, magRes = 0.08,
+  hardness, toughness = 25, magDef = 0, magRes = 0.08,
   evasion, accuracy, speed, aggroRange = 250, attackRange = 36, attackCooldown = 1.45,
   ai = 'melee', stealthed = false, isElite = false, isBoss = false,
-  physResist, magWeak = 1, projectileColor = '#fbbf24', projectileSpeed = 250,
+  magWeak = 1, projectileColor = '#fbbf24', projectileSpeed = 250,
   exp, gold, dropChance = 0.18
 }) {
   const effHardness = typeof hardness === 'number' ? hardness : (defense || 0);
-  const effToughness = typeof physResist === 'number' ? physResist : toughness;
   return {
     id, name, level, sprite, radius, hp, physAtk, magAtk,
     defense: effHardness,
     hardness: effHardness,
-    toughness: effToughness,
+    toughness,
     magDef,
     magRes,
     evasion, accuracy, speed, aggroRange, attackRange, attackCooldown,
-    ai, stealthed, isElite, isBoss, physResist: effToughness, magWeak,
+    ai, stealthed, isElite, isBoss, magWeak,
     projectileColor, projectileSpeed, exp, gold, dropChance
   };
 }
 
 /**
- * Infers anatomical DT (단단함 / 마법 방어력) & DR (질김 / 마법 저항력) from enemy identity:
- * - Skeleton / Bone / Lich: 0% 질김 (no flesh), high 단단함 (hard bone)!
- * - Golem / Statue / Clockwork / Armored Knight: very high 단단함, low/0% 질김!
+ * Physical Body-Size HP Table (Adult human = 100 HP) for all 90 expanded enemies (Stages 3~20)!
+ * Smaller creatures (spiders, imps, drones) have 42~75 HP; humanoids 90~135 HP;
+ * giants/golems/wyverns 240~580 HP; colossal titans/dragons/gods 700~1100 HP.
+ */
+const BODY_SIZE_HP = {
+  // Stage 3: Elf Forest
+  s3_treant: 250, s3_spider: 45, s3_delf: 95, s3_elite: 340, s3_boss: 460,
+  // Stage 4: Desert
+  s4_mummy: 95, s4_scorpion: 145, s4_bandit: 98, s4_elite: 240, s4_boss: 170,
+  // Stage 5: Snowfield
+  s5_wolf: 82, s5_yeti: 255, s5_witch: 95, s5_elite: 330, s5_boss: 580,
+  // Stage 6: Poison Swamp
+  s6_lizard: 112, s6_toad: 52, s6_hydra_jr: 165, s6_elite: 115, s6_boss: 700,
+  // Stage 7: Pirate Isles
+  s7_pirate: 100, s7_cannoneer: 102, s7_siren: 98, s7_elite: 130, s7_boss: 820,
+  // Stage 8: Volcano
+  s8_salamander: 76, s8_elemental: 70, s8_knight: 175, s8_elite: 460, s8_boss: 520,
+  // Stage 9: Undead Empire
+  s9_skeleton: 65, s9_ghoul: 85, s9_dknight: 165, s9_elite: 380, s9_boss: 165,
+  // Stage 10: Clockwork City
+  s10_automaton: 120, s10_drone: 55, s10_engineer: 95, s10_elite: 450, s10_boss: 850,
+  // Stage 11: Sky Islands
+  s11_harpy: 72, s11_griffin: 225, s11_storm: 70, s11_elite: 135, s11_boss: 480,
+  // Stage 12: Atlantis
+  s12_merfolk: 110, s12_eel: 58, s12_coral: 360, s12_elite: 250, s12_boss: 920,
+  // Stage 13: Vampire Domain
+  s13_werewolf: 155, s13_gargoyle: 185, s13_vamp: 105, s13_elite: 125, s13_boss: 160,
+  // Stage 14: Giant Plateau
+  s14_ogre: 270, s14_cyclops: 350, s14_rockgiant: 440, s14_elite: 420, s14_boss: 900,
+  // Stage 15: Dragon Canyon
+  s15_drake: 155, s15_wyvern: 245, s15_whelp: 175, s15_elite: 450, s15_boss: 980,
+  // Stage 16: Chrono Temple
+  s16_wraith: 65, s16_phantom: 110, s16_keeper: 175, s16_elite: 205, s16_boss: 250,
+  // Stage 17: Fallen Heaven
+  s17_paladin: 118, s17_judge: 105, s17_angel: 125, s17_elite: 215, s17_boss: 240,
+  // Stage 18: Demon Hell
+  s18_imp: 48, s18_succubus: 95, s18_guard: 185, s18_elite: 265, s18_boss: 560,
+  // Stage 19: Star Graveyard
+  s19_wraith: 60, s19_comet: 68, s19_sentinel: 185, s19_elite: 255, s19_boss: 1050,
+  // Stage 20: Void End
+  s20_apostle: 105, s20_shadow: 100, s20_ravager: 215, s20_elite: 270, s20_boss: 1100
+};
+
+/**
+ * Infers anatomical DT (단단함 / 마법 방어력) & LoL-style DR Rating (질김 -> t/(100+t)) from enemy identity:
+ * - Skeleton / Bone / Lich: 0 질김 (0% — no flesh), high 단단함 (hard bone)!
+ * - Golem / Statue / Clockwork / Armored Knight: very high 단단함, 0 or low 질김!
  * - Beast / Ogre / Hydra / Kraken / Dragon: high 질김 (thick hide/flesh)!
  * - Wraith / Elemental / Mage: high 마법 방어력 & 마법 저항력!
- * - Regular living creatures: ~20% 질김, low 단단함!
+ * - Regular living creatures: 25+ 질김 (20%+), scaling with stage world strength!
  */
 function inferDefenseProfile(id, name, stageNum, role, defBonus = 0, isElite = false, isBoss = false) {
   const s = Math.max(0, stageNum - 2);
@@ -47,55 +90,55 @@ function inferDefenseProfile(id, name, stageNum, role, defBonus = 0, isElite = f
   const isEthereal = /wraith|phantom|elemental|spirit|shadow|void|망령|정령|그림자|공허/i.test(text);
   const isMagicType = role === 'mage' || /witch|siren|vamp|inquisitor|apostle|seraphim|마녀|주술사|심판관|사도|천사/i.test(text);
 
-  let hardness = Math.round(1 + s * 0.25 + defBonus * 0.6);
-  let toughness = 0.20;
-  let magDef = Math.round(1 + s * 0.3);
-  let magRes = Math.min(0.35, 0.08 + s * 0.008);
+  let hardness = Math.round(1 + s * 0.35 + defBonus * 0.6);
+  let toughness = Math.round(25 + s * 4);
+  let magDef = Math.round(1 + s * 0.4);
+  let magRes = Math.min(0.45, 0.08 + s * 0.01);
 
   if (isBone) {
-    // Skeletons & bone creatures: NO soft flesh -> 0% 질김, solid bone -> high 단단함!
-    toughness = 0.0;
-    hardness = Math.round((isBoss ? 18 : isElite ? 15 : 10) + s * 0.7);
+    // Skeletons & bone creatures: NO soft flesh -> 0 질김 (0%), solid bone -> high 단단함!
+    toughness = 0;
+    hardness = Math.round((isBoss ? 22 : isElite ? 16 : 12) + s * 0.9);
     if (/lich|리치/i.test(text)) {
-      magDef = Math.round(10 + s * 0.7);
-      magRes = Math.min(0.45, 0.25 + s * 0.01);
+      magDef = Math.round(12 + s * 0.9);
+      magRes = Math.min(0.55, 0.28 + s * 0.012);
     }
   } else if (isConstruct) {
-    // Golems, stone statues, clockwork machines: very high 단단함, 0% 질김!
-    toughness = 0.0;
-    hardness = Math.round((isBoss ? 26 : isElite ? 18 : 12) + s * 0.8 + defBonus * 0.5);
-    magDef = Math.round((isBoss ? 10 : 5) + s * 0.45);
-    magRes = 0.15;
+    // Golems, stone statues, clockwork machines: very high 단단함, 0 질김!
+    toughness = 0;
+    hardness = Math.round((isBoss ? 30 : isElite ? 20 : 14) + s * 1.0 + defBonus * 0.5);
+    magDef = Math.round((isBoss ? 12 : 6) + s * 0.5);
+    magRes = 0.18;
   } else if (isArmored) {
-    // Armored knights / guardians: strong armor (단단함) + living body underneath (15~20% 질김)
-    toughness = isBoss ? 0.25 : 0.18;
-    hardness = Math.round((isBoss ? 22 : isElite ? 15 : 9) + s * 0.7 + defBonus * 0.5);
-    magDef = Math.round(4 + s * 0.4);
-    magRes = 0.15;
+    // Armored knights / guardians: strong armor (단단함) + trained flesh underneath
+    toughness = Math.round((isBoss ? 90 : isElite ? 55 : 30) + s * 5);
+    hardness = Math.round((isBoss ? 24 : isElite ? 16 : 10) + s * 0.8 + defBonus * 0.5);
+    magDef = Math.round(5 + s * 0.45);
+    magRes = 0.18;
   } else if (isThickHide) {
-    // Monsters with thick hide / tough flesh / scales
-    toughness = isBoss ? 0.45 : isElite ? 0.38 : 0.32;
-    hardness = Math.round((isBoss ? 14 : isElite ? 8 : 4) + s * 0.5 + defBonus * 0.4);
-    magDef = Math.round(4 + s * 0.4);
-    magRes = isBoss ? 0.25 : 0.15;
+    // Monsters with thick hide / tough flesh / scales -> high 질김 rating
+    toughness = Math.round((isBoss ? 150 : isElite ? 95 : 55) + s * 8);
+    hardness = Math.round((isBoss ? 16 : isElite ? 9 : 4) + s * 0.55 + defBonus * 0.4);
+    magDef = Math.round(5 + s * 0.45);
+    magRes = isBoss ? 0.28 : 0.16;
   } else if (isEthereal) {
-    // Spirits & wraiths: low physical hardness, moderate toughness, strong magic resistance
-    hardness = Math.round((isBoss ? 10 : 2) + s * 0.3);
-    toughness = isBoss ? 0.30 : 0.15;
-    magDef = Math.round((isBoss ? 16 : isElite ? 10 : 6) + s * 0.65);
-    magRes = Math.min(0.48, (isBoss ? 0.38 : 0.26) + s * 0.008);
+    // Spirits & wraiths: low physical hardness, moderate toughness, high magic defenses
+    hardness = Math.round((isBoss ? 12 : 2) + s * 0.35);
+    toughness = Math.round((isBoss ? 110 : isElite ? 60 : 25) + s * 5);
+    magDef = Math.round((isBoss ? 18 : isElite ? 11 : 7) + s * 0.75);
+    magRes = Math.min(0.55, (isBoss ? 0.40 : 0.28) + s * 0.01);
   } else {
-    // Regular flesh-and-blood monsters (elves, bandits, pirates, wolves, harpies, etc.)
-    toughness = isBoss ? 0.42 : isElite ? 0.30 : 0.20;
-    hardness = Math.round((isBoss ? 12 : isElite ? 6 : 1) + s * 0.35 + defBonus * 0.5);
+    // Regular flesh-and-blood monsters (humanoid bosses stay human-sized HP but very tough!)
+    toughness = Math.round((isBoss ? 160 : isElite ? 80 : 25) + s * 6);
+    hardness = Math.round((isBoss ? 16 : isElite ? 8 : 1) + s * 0.4 + defBonus * 0.5);
   }
 
   if (isMagicType && !isBone && !isEthereal) {
-    magDef = Math.round(magDef + (isBoss ? 10 : 5) + s * 0.4);
-    magRes = Math.min(0.45, magRes + 0.14);
+    magDef = Math.round(magDef + (isBoss ? 12 : 6) + s * 0.45);
+    magRes = Math.min(0.50, magRes + 0.15);
   }
 
-  return { hardness, toughness: Number(toughness.toFixed(2)), magDef, magRes: Number(magRes.toFixed(2)) };
+  return { hardness, toughness, magDef, magRes: Number(magRes.toFixed(2)) };
 }
 
 // Compact stage & roster builder so all 18 worlds are super readable and easy to tune!
@@ -453,8 +496,7 @@ for (const sp of STAGE_SPECS) {
   const regIds = [];
   sp.enemies.forEach((ed, idx) => {
     regIds.push(ed.id);
-    const tierFactor = 1 + idx * 0.22;
-    const baseHp = Math.round(58 * stageScale * tierFactor * (ed.hpMult || 1));
+    const bodyHp = BODY_SIZE_HP[ed.id] || 100;
     const baseAtk = Math.round(14 * stageScale * (1 + idx * 0.18));
     const isMag = ed.role === 'mage' || ed.role === 'bomber';
     const isRanged = ed.role === 'ranged' || isMag;
@@ -465,8 +507,8 @@ for (const sp of STAGE_SPECS) {
       name: ed.name,
       level: ed.level,
       sprite: ed.sprite,
-      radius: ed.hpMult >= 1.35 ? 16 : 14,
-      hp: baseHp,
+      radius: bodyHp >= 220 ? 17 : bodyHp >= 140 ? 15 : bodyHp <= 65 ? 12 : 14,
+      hp: bodyHp,
       physAtk: isMag ? Math.round(baseAtk * 0.55) : baseAtk,
       magAtk: isMag ? Math.round(baseAtk * 1.1) : 0,
       defense: defProf.hardness,
@@ -490,15 +532,16 @@ for (const sp of STAGE_SPECS) {
     });
   });
 
-  // Stage Elite Mini-Boss
+  // Stage Elite Mini-Boss (HP reflects true anatomical body size!)
   const eliteDef = inferDefenseProfile(sp.elite.id, sp.elite.name, s, 'elite', 4, true, false);
+  const eliteHp = BODY_SIZE_HP[sp.elite.id] || 240;
   EXTRA_ENEMY_TYPES[sp.elite.id] = makeEnemy({
     id: sp.elite.id,
     name: sp.elite.name,
     level: sp.elite.level,
     sprite: sp.elite.sprite,
-    radius: 21,
-    hp: Math.round(380 * bossScale),
+    radius: eliteHp >= 300 ? 22 : eliteHp >= 180 ? 19 : 16,
+    hp: eliteHp,
     physAtk: Math.round(32 * stageScale),
     magAtk: Math.round(26 * stageScale),
     defense: eliteDef.hardness,
@@ -519,15 +562,16 @@ for (const sp of STAGE_SPECS) {
     dropChance: 1.0
   });
 
-  // Stage Final Boss
+  // Stage Final Boss (HP reflects true anatomical body size!)
   const bossDef = inferDefenseProfile(sp.boss.id, sp.boss.name, s, 'boss', 6, false, true);
+  const bossHp = BODY_SIZE_HP[sp.boss.id] || 500;
   EXTRA_ENEMY_TYPES[sp.boss.id] = makeEnemy({
     id: sp.boss.id,
     name: sp.boss.name,
     level: sp.boss.level,
     sprite: sp.boss.sprite,
-    radius: s >= 15 ? 30 : 27,
-    hp: Math.round(2650 * bossScale),
+    radius: bossHp >= 800 ? 31 : bossHp >= 450 ? 27 : 22,
+    hp: bossHp,
     physAtk: Math.round(52 * stageScale),
     magAtk: Math.round(44 * stageScale),
     defense: bossDef.hardness,

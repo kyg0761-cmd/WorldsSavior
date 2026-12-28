@@ -74,8 +74,11 @@ export function isWalkableTile(tile) {
 export function createEnemyInstance(typeId, x, y, zoneTier, uid, extra = {}) {
   const def = ENEMY_TYPES[typeId];
   if (!def) return null;
-  const scale = 1 + Math.max(0, zoneTier - 1) * 0.16;
-  const hp = Math.round(def.hp * (def.isBoss || def.isElite ? 1 : scale));
+  const scale = 1 + Math.max(0, zoneTier - 1) * 0.14;
+  // HP represents anatomical body size, so it stays true to the monster species across zones!
+  const hp = def.hp;
+  const baseTough = def.toughness ?? 25;
+  const zoneToughBonus = (def.isBoss || def.isElite || baseTough === 0) ? 0 : Math.max(0, zoneTier - 1) * 5;
   return {
     uid,
     typeId,
@@ -93,10 +96,9 @@ export function createEnemyInstance(typeId, x, y, zoneTier, uid, extra = {}) {
     magAtk: Math.round(def.magAtk * (def.isBoss || def.isElite ? 1 : scale)),
     defense: def.hardness ?? def.defense ?? 0,
     hardness: def.hardness ?? def.defense ?? 0,
-    toughness: def.toughness ?? def.physResist ?? 0.20,
+    toughness: baseTough + zoneToughBonus,
     magDef: def.magDef ?? 0,
     magRes: def.magRes ?? 0.05,
-    physResist: def.toughness ?? def.physResist ?? 0.20,
     magWeak: def.magWeak || 1,
     evasion: def.evasion,
     accuracy: def.accuracy,
@@ -149,14 +151,14 @@ export function createAllyInstance(kind, x, y, homeId, uid) {
     homeX: x,
     homeY: y,
     radius: isKnight ? 14 : 13,
-    hp: isKnight ? 440 : 260,
-    maxHp: isKnight ? 440 : 260,
+    hp: isKnight ? 115 : 100, // 성인 인간 체구 기준 HP (갑옷 단단함·단련된 질김으로 방어!)
+    maxHp: isKnight ? 115 : 100,
     physAtk: isKnight ? 36 : 24,
-    defense: isKnight ? 8 : 5,
-    hardness: isKnight ? 8 : 5,
-    toughness: 0.20,
-    magDef: isKnight ? 4 : 2,
-    magRes: 0.10,
+    defense: isKnight ? 10 : 7,
+    hardness: isKnight ? 10 : 7,
+    toughness: isKnight ? 120 : 60,
+    magDef: isKnight ? 5 : 3,
+    magRes: 0.12,
     heaviness: isKnight ? 4 : 2,
     sharpness: isKnight ? 0.14 : 0.10,
     speed: isKnight ? 136 : 126,
